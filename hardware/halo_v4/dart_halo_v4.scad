@@ -573,7 +573,17 @@ ebox_bolts = [[-15, 50], [15, 50]];                          // the hub's 2 hole
 ebox_boss = 7.5;                                             // floor + boss under the screw head
 lid_scr = [[-65.5, 155], [65.5, 155], [-65.5, 84], [65.5, 84]];
 // Pi 4 (85 x 56): PCB from u = pi_u .. pi_u + 85, v = pi_v .. pi_v + 56; USB + Ethernet on the right
-pi_u = -60;  pi_v = 103;  pi_stand = 5;
+pi_u = -60;  pi_v = 103;  pi_stand = 5;  pcb_t = 1.6;
+// push-fit pin on each Pi post: split, with a barb that snaps over the top of the board
+module pi_pin() {        // local: +z up the pin, z = 0 on top of the post
+    difference() {
+        union() {
+            cylinder(d=2.5, h=pcb_t, $fn=32);                                // through the Pi's 2.7 mm hole
+            translate([0, 0, pcb_t]) cylinder(d1=3.1, d2=2.0, h=1.6, $fn=32);  // barb
+        }
+        translate([-0.4, -2, 0.3]) cube([0.8, 4, 4]);                          // split: the halves squeeze in
+    }
+}
 pi_holes = [for (du=[3.5, 61.5], dv=[3.5, 52.5]) [-(pi_u + du), pi_v + dv]];
 grille_d = 44;                                               // air in through the lid, over the Pi's own fan
 fan_c = [-(pi_u + 30), pi_v + 30];                           // over the Pi's processor / fan
@@ -612,14 +622,14 @@ module ebox() {
                     for (p=ebox_bolts) translate([p[0], p[1], -hub_t - ebox_boss]) cylinder(d=11, h=ebox_boss);
                     for (p=lid_scr) translate([p[0], p[1], ebox_z0]) cylinder(d=8, h=ebox_d);
                     for (p=pi_holes) translate([p[0], p[1], ebox_zf - pi_stand]) cylinder(d=6.5, h=pi_stand + 0.01);
+                    for (p=pi_holes) translate([p[0], p[1], ebox_zf - pi_stand + 0.01]) mirror([0, 0, 1]) pi_pin();
                     for (dx=[-16, 16]) translate([conv_c[0] + dx, conv_c[1], ebox_zf + 0.01]) tie_bridge(30);  // converter
-                    translate([61, dc_y + 2, ebox_zf + 0.01]) tie_bridge(14);                                   // 24 V lead strain relief
+                    translate([61, dc_y + 0.5, ebox_zf + 0.01]) tie_bridge(12);                                   // 24 V lead strain relief
                 }
             }
         }
         for (p=ebox_bolts) translate([p[0], p[1], -hub_t - ebox_boss - 1]) cylinder(d=4.6, h=ebox_boss + 2);
         for (p=lid_scr)    translate([p[0], p[1], ebox_z0 - 0.01]) cylinder(d=m3_insert, h=7);
-        for (p=pi_holes)   translate([p[0], p[1], ebox_zf - pi_stand - 0.01]) cylinder(d=3.6, h=4.5);  // M2.5 inserts
         ebox_notch_cut();
         // 24 V lead: 12.2 mm hole (fits a panel-mount 5.5 x 2.1 socket, or pass a socket pigtail through)
         translate([60, dc_y, (ebox_z0 + ebox_zf)/2]) rotate([0, 90, 0]) rotate(-90)

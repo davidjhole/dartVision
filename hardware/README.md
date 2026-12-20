@@ -85,7 +85,7 @@ brick runs everything. It screws on from inside with 2 wood screws through the h
 
 | File | Qty | Plate | Supports | Notes |
 |---|---|---|---|---|
-| `ebox.stl` | 1 | floor down (as saved) | none | 150 × 121 × 40 mm, M2.5 inserts in the Pi posts, M3 in the corner posts |
+| `ebox.stl` | 1 | floor down (as saved) | none | 150 × 121 × 40 mm, push-fit pins for the Pi, M3 inserts in the corner posts |
 | `ebox_lid.stl` | 1 | outer face down (as saved) | none | 4 × M3 × 8 |
 
 **Extra hardware:** 8× M4 heat-set inserts (fins), 8× M4 × 30 countersunk + 8× M4 nuts (arms to hub),

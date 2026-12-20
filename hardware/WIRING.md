@@ -34,8 +34,7 @@ Wago connectors at the bottom. The 24 V lead comes in through the hole in the le
 | 2 jumper wires, female one end | MOSFET PWM + GND to the Pi's pins. Bare-ended if the MOSFET has the green screw terminal |
 | Red + black wire, 20–22 AWG, ~50 cm each | the 24 V links between the Wagos, the MOSFET and the converter |
 | Optional: inline fuse holder + 3 A fuse | on the 24 V + right after the socket lead |
-| **Box:** 4 × M2.5 heat-set inserts + 4 × M2.5 × 6 screws | Pi |
-| 4 × M3 heat-set inserts + 4 × M3 × 8 screws | lid |
+| **Box:** 4 × M3 heat-set inserts + 4 × M3 × 8 screws | lid |
 | 2 × 4 × 30 mm pan-head wood screws | box to the hub, through the hub into the back of the board |
 | Small cable ties (2.5 mm), double-sided foam tape | converter, MOSFET board, cables |
 
@@ -46,8 +45,8 @@ Wago connectors at the bottom. The 24 V lead comes in through the hole in the le
 | `ebox.stl` | 1 | floor down (as saved) | none | 150 × 121 × 40 mm |
 | `ebox_lid.stl` | 1 | outer face down (as saved) | none | grille over the Pi's fan |
 
-PLA, 0.2 mm layers, **3 walls**, 15 % gyroid. Then press in the heat-set inserts: **M2.5** into the 4
-Pi posts and **M3** into the 4 corner posts.
+PLA, 0.2 mm layers, **3 walls**, 15 % gyroid. Then press **M3** heat-set inserts into the 4 corner posts.
+The Pi needs no screws: its 4 posts have split push-fit pins.
 
 ## 2. Fix the box to the stand
 
@@ -62,8 +61,9 @@ Do this before anything goes in the box: the Wagos sit right over these screws.
 
 ## 3. Fit the parts
 
-1. **Pi:** with its heatsink and fan on, screw it onto its 4 posts with M2.5 × 6, **USB ports on
-   the right** as you look in from behind (GPIO pins along the top). The micro-SD card is at the
+1. **Pi:** with its heatsink and fan on, line its 4 corner holes up with the pins, **USB ports on
+   the right** as you look in from behind (GPIO pins along the top), and press each corner down
+   until it clicks over the barb. To take it out, pinch each pin's tip and lift that corner. The micro-SD card is at the
    left end, so the Pi has to come out to change the card.
 2. **Converter:** lay it across the 2 ridges on the right of the floor and put a cable tie round it
    through each ridge's tunnel.
