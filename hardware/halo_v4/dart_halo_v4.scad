@@ -667,7 +667,7 @@ module ebox_parts_b() {
     for (w=eb_wagos) color([0.9, 0.55, 0.1]) translate([w[0], w[1], eb_floor]) cube([w[2], w[3], 8.1]);
 }
 module ebox()       rotate([0, 180, 0]) ebox_b();               // model coordinates (z = 0 back of the board)
-module ebox_lid()   translate([0, 0, eb_d]) mirror([0, 0, 1]) ebox_lid_b();   // print: outer face down
+module ebox_lid()   translate([0, 0, eb_d]) rotate([180, 0, 0]) ebox_lid_b();   // print: outer face down (turned over, not mirrored)
 module ebox_parts() rotate([0, 180, 0]) ebox_parts_b();
 module stand_mount() {
     color(c_leg) hub();

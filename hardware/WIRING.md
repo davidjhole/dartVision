@@ -75,15 +75,19 @@ converter.
    holes over the pins. It just sits there until the lid presses it down. The micro-SD card is at the
    left end, so the Pi has to come out to change the card.
 3. **Converter:** upright on the left, its slotted ears over the 2 pegs.
-4. **MOSFET board:** above the Pi, its 2 holes over the 2 pins at the left end, green terminals on the left.
+4. **MOSFET board:** above the Pi, green terminals on the left, stuck down with foam tape (see below).
 5. **Wagos:** in the gap between the converter and the Pi: the 5-way at the bottom, the 3-way above it
    and the two 2-way ones at the top. A bit of foam tape under each stops them sliding about.
 6. **24 V pigtail:** lay it into the notch at the left of the bottom wall (socket outside, where the brick
    plugs in). Wrap it round the 2 posts just inside in a figure 8, or cable-tie it to them, so a tug on
    the lead can't pull on the Wagos.
 
-When it's all wired (step 4), the lid goes on with 4 × M3 × 8 screws. Its posts land on 3 corners of
-the Pi (the 4th corner is under the heatsink), on top of the converter and on the MOSFET board.
+When it's all wired (step 4), the lid goes on with 4 × M3 × 8 screws. Its long tube posts land on the
+Pi's 4 corners and the MOSFET board, and the 2 short round posts press on top of the converter. If one
+of the Pi's corner posts lands on your heatsink or the fan wires, snip it off.
+
+The MOSFET board's mounting holes are smaller than the 2 pins, so stick it down with foam tape instead.
+Snip the pins off flush with their pads and stick the board on top of the pads.
 
 ## 4. Wire it
 
