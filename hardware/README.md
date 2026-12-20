@@ -79,13 +79,15 @@ ring ~1 mm and it springs back.
 the side just above the arm, then along the back of the arm (cable ties) to the middle.
 
 **Electronics box** (`ebox.stl` + `ebox_lid.stl`): sits behind the board at 12 o'clock, between the two upper arms,
-and holds the Pi 4 (keeping its own heatsink + fan, with a grille in the lid), the 24 V → 5 V converter, the MOSFET board and the Wagos. One 24 V
-brick runs everything. It screws on from inside with 2 wood screws through the hub's 2 spare holes, so the board stays up.
+above the stand's bracket, and holds the Pi 4 (keeping its own heatsink + fan, under a honeycomb lid), the 24 V → 5 V converter, the MOSFET
+board and the Wagos. One 24 V brick runs everything. The floor sits flat on the back of the board with 4 countersunk wood screws, so the
+board stays up. The Pi's USB ports poke out through the right wall (seen from behind), so the camera plugs sit clear of the stand.
+Everything inside is push-fit: plain pillars and pins, pressed down by posts under the lid.
 **Parts, printing and wiring, step by step: [WIRING.md](WIRING.md).**
 
 | File | Qty | Plate | Supports | Notes |
 |---|---|---|---|---|
-| `ebox.stl` | 1 | floor down (as saved) | none | 150 × 121 × 40 mm, push-fit pins for the Pi, M3 inserts in the corner posts |
+| `ebox.stl` | 1 | floor down (as saved) | none | 150 × 113 × 28.5 mm (31 with the lid), 4 × 4 × 16 countersunk wood screws, M3 inserts in the corner posts |
 | `ebox_lid.stl` | 1 | outer face down (as saved) | none | 4 × M3 × 8 |
 
 **Extra hardware:** 8× M4 heat-set inserts (fins), 8× M4 × 30 countersunk + 8× M4 nuts (arms to hub),

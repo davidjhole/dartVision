@@ -5,8 +5,10 @@ Raspberry Pi 4. The Pi switches the light through the MOSFET board on GPIO18, so
 dimming work, and the 4 cameras plug straight into the Pi. No ESP32 and no USB hub are needed.
 
 It all lives in the printed box behind the board at 12 o'clock (`ebox.stl` + `ebox_lid.stl` in
-`halo_v4/stl/`). The Pi keeps its own heatsink and fan; the lid has a grille over the fan so it
-draws cool air in from behind, and the warm air leaves through the slots in the top wall.
+`halo_v4/stl/`). The box sits flat on the back of the board, screwed through its floor, between the
+two upper arms and above the stand's bracket. The Pi keeps its own heatsink and fan; the lid is a
+honeycomb grille, so the fan draws cool air in from behind, and the warm air leaves through the slots
+in the top wall.
 
 > **Safety:** mains only ever goes into the brick, which sits outside the box. Everything inside is
 > 24 V or 5 V. Do all the wiring with the brick **unplugged**, and do the checks in step 7 before
@@ -16,9 +18,11 @@ draws cool air in from behind, and the warm air leaves through the slots in the 
 
 ![The box from behind with the lid off](halo_v4/images/ebox_open.png)
 
-*The box from behind with the lid off: Pi at the top (GPIO pins along the top, USB ports on the right),
-the USB-C plug below it on the left, the MOSFET board in the middle, the converter on the right and the
-Wago connectors at the bottom. The 24 V lead comes in through the hole in the left wall.*
+*The box from behind with the lid off. The Pi is the normal way up (GPIO pins along the top) and its
+USB and Ethernet ports poke out through the right wall, so the camera plugs sit outside the box, above
+the upper arm and clear of the stand. The USB-C plug points down under the Pi. The MOSFET board is above
+the Pi, the converter stands upright on the left and the Wago connectors are next to it. The 24 V
+pigtail comes in through the notch in the bottom wall, between the two wrap posts.*
 
 ## Parts
 
@@ -28,49 +32,58 @@ Wago connectors at the bottom. The 24 V lead comes in through the hole in the le
 | 24 V brick | the one already powering the ring (2 A is enough, 3 A gives headroom) |
 | 24 V → 5 V **5 A** converter | the sealed one (8–40 V in): red/black in, yellow/black out |
 | MOSFET board (non-isolated) | terminals **+**, **LOAD**, **−** and **PWM**, **GND** |
-| 5.5 × 2.1 mm **female** socket lead | from the YIXISI pack; the brick plugs into it. A panel-mount 5.5 × 2.1 socket also fits the 12 mm hole |
+| 5.5 × 2.1 mm **female** socket pigtail | from the YIXISI pack; the brick plugs into it outside the box |
 | USB-C power lead (USB-C plug to 2 bare wires) | cut it to **15–20 cm**: shorter means less voltage drop |
 | Wago 221 lever connectors | 1 × 5-way (221-415) for 24 V +, 1 × 3-way (221-413) for 24 V −, 2 × 2-way (221-412) for the 5 V side |
 | 2 jumper wires, female one end | MOSFET PWM + GND to the Pi's pins. Bare-ended if the MOSFET has the green screw terminal |
 | Red + black wire, 20–22 AWG, ~50 cm each | the 24 V links between the Wagos, the MOSFET and the converter |
-| Optional: inline fuse holder + 3 A fuse | on the 24 V + right after the socket lead |
+| Optional: inline fuse holder + 3 A fuse | on the 24 V + right after the pigtail |
 | **Box:** 4 × M3 heat-set inserts + 4 × M3 × 8 screws | lid |
-| 2 × 4 × 30 mm pan-head wood screws | box to the hub, through the hub into the back of the board |
-| Small cable ties (2.5 mm), double-sided foam tape | converter, MOSFET board, cables |
+| 4 × 4 × 16 mm countersunk wood screws | box floor to the back of the board |
+| Small cable ties (2.5 mm) | the pigtail to its wrap posts, cable bundles |
 
 ## 1. Print
 
 | File | Qty | Plate | Supports | Notes |
 |---|---|---|---|---|
-| `ebox.stl` | 1 | floor down (as saved) | none | 150 × 121 × 40 mm |
-| `ebox_lid.stl` | 1 | outer face down (as saved) | none | grille over the Pi's fan |
+| `ebox.stl` | 1 | floor down (as saved) | none | 150 × 113 × 28.5 mm (31 mm with the lid on) |
+| `ebox_lid.stl` | 1 | outer face down (as saved) | none | honeycomb, with the presser posts pointing up |
 
 PLA, 0.2 mm layers, **3 walls**, 15 % gyroid. Then press **M3** heat-set inserts into the 4 corner posts.
-The Pi needs no screws: its 4 posts have split push-fit pins.
+Nothing else needs screws: the Pi, the converter and the MOSFET board sit on plain pillars and pins, and
+posts under the lid press them down when the lid goes on.
 
-## 2. Fix the box to the stand
+## 2. Fix the box to the board
 
-The box sits behind the board between the two upper arms, its floor against the hub, open side to the
-back. The hub already has 2 holes for it, just above the middle.
+The box sits flat on the back of the board between the two upper arms, just above the hub, with its
+open side to the back and the side with the big opening (for the Pi's ports) on the right as you look
+from behind. Its bottom edge is 62 mm above the bull, so it clears the hub. Its sloping bottom corners
+follow the upper arms.
 
-1. Hold the empty box in place so its 2 round bosses (bottom middle, inside) line up with the hub's holes.
-2. Drive the 2 × **4 × 30 mm** wood screws from inside the box, through the bosses and the hub, into
-   the back of the board. The board stays on the stand.
+1. Hold the empty box in place and mark the 4 countersunk holes in its floor.
+2. Drill 2.5 mm pilot holes, no deeper than **12 mm** so you don't come out through the front of the board.
+3. Drive the 4 × **4 × 16 mm** countersunk wood screws from inside the box. The board stays on the stand.
 
-Do this before anything goes in the box: the Wagos sit right over these screws.
+Do this before anything goes in the box: two of the screws sit under the Pi and one under the
+converter.
 
 ## 3. Fit the parts
 
-1. **Pi:** with its heatsink and fan on, line its 4 corner holes up with the pins, **USB ports on
-   the right** as you look in from behind (GPIO pins along the top), and press each corner down
-   until it clicks over the barb. To take it out, pinch each pin's tip and lift that corner. The micro-SD card is at the
+1. **USB-C lead into the Pi first:** its plug points down under the Pi, so fit it before the Pi goes in.
+2. **Pi:** with its heatsink and fan on, lower it in from the open side with the **USB ports going
+   through the right wall** as you look in from behind (GPIO pins along the top), and drop its 4 corner
+   holes over the pins. It just sits there until the lid presses it down. The micro-SD card is at the
    left end, so the Pi has to come out to change the card.
-2. **Converter:** lay it across the 2 ridges on the right of the floor and put a cable tie round it
-   through each ridge's tunnel.
-3. **MOSFET board:** foam tape, in the middle under the Pi, terminals facing you.
-4. **24 V lead:** from inside, push the socket lead's bare end in through the hole in the left wall
-   (socket outside, where the brick plugs in), and put a cable tie round the lead through the little
-   ridge just inside the hole, so a tug on the lead can't pull on the Wago.
+3. **Converter:** upright on the left, its slotted ears over the 2 pegs.
+4. **MOSFET board:** above the Pi, its 2 holes over the 2 pins at the left end, green terminals on the left.
+5. **Wagos:** in the gap between the converter and the Pi: the 5-way at the bottom, the 3-way above it
+   and the two 2-way ones at the top. A bit of foam tape under each stops them sliding about.
+6. **24 V pigtail:** lay it into the notch at the left of the bottom wall (socket outside, where the brick
+   plugs in). Wrap it round the 2 posts just inside in a figure 8, or cable-tie it to them, so a tug on
+   the lead can't pull on the Wagos.
+
+When it's all wired (step 4), the lid goes on with 4 × M3 × 8 screws. Its posts land on 3 corners of
+the Pi (the 4th corner is under the heatsink), on top of the converter and on the MOSFET board.
 
 ## 4. Wire it
 
@@ -79,8 +92,8 @@ close the lever. Tug each wire to check it.
 
 | # | From | To | Wire |
 |---|---|---|---|
-| 1 | socket lead **red (+)** | Wago **24 V +** (5-way) (through the fuse if you fit one) | red |
-| 2 | socket lead **black (−)** | Wago **24 V −** (3-way) | black |
+| 1 | pigtail **red (+)** | Wago **24 V +** (5-way) (through the fuse if you fit one) | red |
+| 2 | pigtail **black (−)** | Wago **24 V −** (3-way) | black |
 | 3 | Wago 24 V + | MOSFET **+** | red, 20–22 AWG |
 | 4 | Wago 24 V − | MOSFET **−** | black, 20–22 AWG |
 | 5 | Wago 24 V + | LED ring **+** (red wire from the ring) | |
@@ -109,15 +122,17 @@ That leaves one spare slot on the 24 V + Wago.
 
 ## 5. Bring the cables in
 
-The cable notches are open at the back edge, so the cables just lie in and the lid closes over them.
+The camera plugs go straight into the Pi's ports on the outside of the right wall (as you look from
+behind), so they sit above the upper arm on that side, clear of the hub, bracket and pole.
 
-- **Cameras at 2 and 10 o'clock** come down their arms into the notches in the two sloping lower walls.
-- **Cameras at 4 and 8 o'clock** come along their arms to the middle, up past the hub and in through the
-  wide notch at the bottom.
-- **LED wires** come in through the sloping-wall notch on the side they come down.
-- The narrow notch in the top wall is a spare (HDMI or anything else later).
+- **The 2 cameras on that side** come up their arms to the plugs.
+- **The 2 cameras on the other side** come across the back of the board **over the top of the box**,
+  then down the right-hand side to the plugs.
+- **The LED ring wire** comes in through the small notch in the bottom wall, just right of the pigtail.
+- **The 24 V pigtail** comes in through its own notch in the bottom wall, between the wrap posts.
 
-Leave a little slack at each plug and cable-tie the bundles to the back of the arms.
+The notches are open at the back edge, so the cables just lie in and the lid closes over them. Leave a
+little slack at each plug and cable-tie the bundles to the back of the arms.
 
 ## 6. Software
 
@@ -158,7 +173,7 @@ which can show as dark bands in the camera pictures; full brightness has no flic
 | Pi reboots or the log says "too little power" | the USB-C lead: shorter, or 20 AWG; check the 5 V reads 5.0 V or more |
 | A camera shows NO PICTURE | reseat its USB plug; then **Set up cameras** again |
 | Fan doesn't spin | red on pin **4**, black on pin **6** (both in the edge row) |
-| Lid won't close over the Pi | the heatsink + fan is taller than ~25 mm: set `ebox_d` higher in the .scad (it's 40) |
+| Lid won't close over the Pi | the heatsink + fan is taller than 21 mm above the underside of the Pi's board: raise `eb_pi_tall` in the .scad (it's 21) and print again |
 
 ## Power budget
 
