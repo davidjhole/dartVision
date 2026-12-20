@@ -5,7 +5,8 @@ Raspberry Pi 4. The Pi switches the light through the MOSFET board on GPIO18, so
 dimming work, and the 4 cameras plug straight into the Pi. No ESP32 and no USB hub are needed.
 
 It all lives in the printed box behind the board at 12 o'clock (`ebox.stl` + `ebox_lid.stl` in
-`halo_v4/stl/`), with a small fan in the lid to keep the Pi cool.
+`halo_v4/stl/`). The Pi keeps its own heatsink and fan; the lid has a grille over the fan so it
+draws cool air in from behind, and the warm air leaves through the slots in the top wall.
 
 > **Safety:** mains only ever goes into the brick, which sits outside the box. Everything inside is
 > 24 V or 5 V. Do all the wiring with the brick **unplugged**, and do the checks in step 7 before
@@ -23,8 +24,7 @@ Wago connectors at the bottom. The 24 V lead comes in through the hole in the le
 
 | Part | Notes |
 |---|---|
-| Raspberry Pi 4 | + a small stick-on heatsink on the processor (the big chip left of centre) |
-| 30 × 30 × 10 mm **5 V** fan, 2 wires | e.g. a "Raspberry Pi 4 fan 30mm 5V"; these often come with heatsinks. It sits in the lid |
+| Raspberry Pi 4 | with the heatsink + fan you already have on it (up to ~25 mm tall above the Pi's board) |
 | 24 V brick | the one already powering the ring (2 A is enough, 3 A gives headroom) |
 | 24 V → 5 V **5 A** converter | the sealed one (8–40 V in): red/black in, yellow/black out |
 | MOSFET board (non-isolated) | terminals **+**, **LOAD**, **−** and **PWM**, **GND** |
@@ -36,7 +36,6 @@ Wago connectors at the bottom. The 24 V lead comes in through the hole in the le
 | Optional: inline fuse holder + 3 A fuse | on the 24 V + right after the socket lead |
 | **Box:** 4 × M2.5 heat-set inserts + 4 × M2.5 × 6 screws | Pi |
 | 4 × M3 heat-set inserts + 4 × M3 × 8 screws | lid |
-| 4 × M3 × 16 screws + nuts (or the fan's own screws) | fan to the lid |
 | 2 × 4 × 30 mm pan-head wood screws | box to the hub, through the hub into the back of the board |
 | Small cable ties (2.5 mm), double-sided foam tape | converter, MOSFET board, cables |
 
@@ -44,8 +43,8 @@ Wago connectors at the bottom. The 24 V lead comes in through the hole in the le
 
 | File | Qty | Plate | Supports | Notes |
 |---|---|---|---|---|
-| `ebox.stl` | 1 | floor down (as saved) | none | 150 × 121 × 36 mm |
-| `ebox_lid.stl` | 1 | outer face down (as saved) | none | fan grille over the Pi's processor |
+| `ebox.stl` | 1 | floor down (as saved) | none | 150 × 121 × 40 mm |
+| `ebox_lid.stl` | 1 | outer face down (as saved) | none | grille over the Pi's fan |
 
 PLA, 0.2 mm layers, **3 walls**, 15 % gyroid. Then press in the heat-set inserts: **M2.5** into the 4
 Pi posts and **M3** into the 4 corner posts.
@@ -63,7 +62,7 @@ Do this before anything goes in the box: the Wagos sit right over these screws.
 
 ## 3. Fit the parts
 
-1. **Pi:** heatsink on the processor, then screw the Pi onto its 4 posts with M2.5 × 6, **USB ports on
+1. **Pi:** with its heatsink and fan on, screw it onto its 4 posts with M2.5 × 6, **USB ports on
    the right** as you look in from behind (GPIO pins along the top). The micro-SD card is at the
    left end, so the Pi has to come out to change the card.
 2. **Converter:** lay it across the 2 ridges on the right of the floor and put a cable tie round it
@@ -72,9 +71,6 @@ Do this before anything goes in the box: the Wagos sit right over these screws.
 4. **24 V lead:** from inside, push the socket lead's bare end in through the hole in the left wall
    (socket outside, where the brick plugs in), and put a cable tie round the lead through the little
    ridge just inside the hole, so a tug on the lead can't pull on the Wago.
-5. **Fan:** screw it to the inside of the lid with its **sticker facing into the box** (the sticker
-   side is where the air comes out), so it blows cool air from behind onto the Pi. The warm air leaves
-   through the slots in the top wall.
 
 ## 4. Wire it
 
@@ -95,8 +91,8 @@ close the lever. Tug each wire to check it.
 | 10 | converter **OUT black** | 2-way Wago | USB-C lead **black** |
 | 11 | MOSFET **PWM** | Pi **pin 12** (GPIO18) | jumper |
 | 12 | MOSFET **GND** | Pi **pin 14** (GND) | jumper |
-| 13 | fan **red** | Pi **pin 4** (5 V) | |
-| 14 | fan **black** | Pi **pin 6** (GND) | |
+| 13 | the Pi's fan **red** | Pi **pin 4** (5 V): most Pi fans use this; if yours is already plugged in, leave it | |
+| 14 | the Pi's fan **black** | Pi **pin 6** (GND) | |
 | 15 | 4 cameras | the Pi's 4 USB ports (any order) | |
 | 16 | USB-C lead | Pi USB-C: **leave it unplugged until step 7** | |
 
@@ -148,8 +144,8 @@ which can show as dark bands in the camera pictures; full brightness has no flic
    in, so after moving them from the hub to the Pi they come up as new: tick all 4, turn each until the
    board is at the bottom, **Save**, then **Calibrate cameras** for all 4.
 5. **Settings → Test 180 flash:** the ring should blink.
-6. **Settings → Show log** after a few minutes: the temperature should now sit well under 70 °C (it was
-   78–79 °C without cooling), and there should be no "too little power" warning. If there is one,
+6. **Settings → Show log** after a few minutes: the temperature should sit well under 70 °C with the
+   fan running and the lid on, and there should be no "too little power" warning. If there is one,
    shorten the USB-C lead or solder it straight to the converter's output.
 
 ## If something's wrong
@@ -162,6 +158,7 @@ which can show as dark bands in the camera pictures; full brightness has no flic
 | Pi reboots or the log says "too little power" | the USB-C lead: shorter, or 20 AWG; check the 5 V reads 5.0 V or more |
 | A camera shows NO PICTURE | reseat its USB plug; then **Set up cameras** again |
 | Fan doesn't spin | red on pin **4**, black on pin **6** (both in the edge row) |
+| Lid won't close over the Pi | the heatsink + fan is taller than ~25 mm: set `ebox_d` higher in the .scad (it's 40) |
 
 ## Power budget
 

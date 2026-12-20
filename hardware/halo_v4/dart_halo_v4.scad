@@ -558,13 +558,13 @@ module cam_key() {
 
 // ---------- electronics box ----------
 // Behind the board at 12 o'clock, between the two upper arms (hidden from the front by the board).
-// Holds the Raspberry Pi 4 (+ 30 mm fan in the lid), the 24 V -> 5 V converter, the MOSFET board,
+// Holds the Raspberry Pi 4 (with its own heatsink + fan), the 24 V -> 5 V converter, the MOSFET board,
 // the Wago connectors and the 24 V input lead. The 4 cameras plug straight into the Pi.
 // Floor towards the board, open side (lid) towards the wall: lift the lid off and you look at
 // the Pi the normal way up (GPIO pins at the top, USB ports on the right). Wiring: hardware/WIRING.md
 //
 // The layout below is written as seen FROM BEHIND (u to the right, v up): x = -u.
-ebox_d = 36;  ebox_wall = 2.5;  ebox_floor = 2.5;
+ebox_d = 40;  ebox_wall = 2.5;  ebox_floor = 2.5;            // 28.5 mm from the Pi's board to the lid: heatsink + fan
 ebox_top = 165;                                             // top edge, mm above the bull (inside the board's outline)
 ebox_z0 = -hub_t - ebox_d;                                   // back rim (lid side)
 ebox_zf = -hub_t - ebox_floor;                               // inside face of the floor
@@ -575,8 +575,8 @@ lid_scr = [[-65.5, 155], [65.5, 155], [-65.5, 84], [65.5, 84]];
 // Pi 4 (85 x 56): PCB from u = pi_u .. pi_u + 85, v = pi_v .. pi_v + 56; USB + Ethernet on the right
 pi_u = -60;  pi_v = 103;  pi_stand = 5;
 pi_holes = [for (du=[3.5, 61.5], dv=[3.5, 52.5]) [-(pi_u + du), pi_v + dv]];
-fan_s = 30;  fan_holes = 24;                                 // 30 x 30 x 10 mm 5 V fan (24 mm hole spacing)
-fan_c = [-(pi_u + 26), pi_v + 32];                           // over the Pi's processor
+grille_d = 44;                                               // air in through the lid, over the Pi's own fan
+fan_c = [-(pi_u + 30), pi_v + 30];                           // over the Pi's processor / fan
 conv = [51, 24.5, 20];                                       // 24 V -> 5 V converter (sealed module)
 conv_c = [-33.5, 82];                                        // its centre (x, y); it lies along x
 mos_c = [21, 84];                                            // MOSFET board area (foam tape), ~34 x 34
@@ -643,14 +643,12 @@ module ebox_lid() {      // lid-local: outer face at z = 0, lip towards +z (into
             }
         }
         for (p=lid_scr) translate([p[0], p[1], -1]) cylinder(d=m3_clear, h=10);
-        // fan: 4 holes + a grille over the blades
-        translate([fan_c[0], fan_c[1], -1]) {
-            for (dx=[-1, 1], dy=[-1, 1]) translate([dx*fan_holes/2, dy*fan_holes/2, 0]) cylinder(d=3.3, h=5);
-            difference() {
-                cylinder(d=fan_s - 2, h=5, $fn=64);
-                for (a=[0, 60, 120]) rotate(a) translate([-1, -fan_s/2, 0]) cube([2, fan_s, 5]);
-                cylinder(d=9, h=5);
-            }
+        // grille over the Pi's fan (it draws cool air in from behind; warm air leaves by the top-wall vents)
+        translate([fan_c[0], fan_c[1], -1]) difference() {
+            cylinder(d=grille_d, h=5, $fn=72);
+            for (a=[0, 60, 120]) rotate(a) translate([-1.2, -grille_d/2, 0]) cube([2.4, grille_d, 5]);
+            difference() { cylinder(d=26, h=5, $fn=64); cylinder(d=22, h=5, $fn=64); }
+            cylinder(d=9, h=5);
         }
     }
 }
@@ -659,7 +657,7 @@ module ebox_parts() {
     zf = ebox_zf;
     color([0.1, 0.45, 0.2]) translate([-(pi_u + 85), pi_v, zf - pi_stand - 1.5]) cube([85, 56, 1.5]);           // Pi 4
     color([0.75, 0.75, 0.78]) translate([-(pi_u + 85) - 2.5, pi_v + 1, zf - pi_stand - 17.5]) cube([20, 50, 16]); // USB + Ethernet
-    color([0.2, 0.2, 0.2]) translate([fan_c[0] - 9, fan_c[1] - 9, zf - pi_stand - 9]) cube([18, 18, 7.5]);       // heatsink
+    color([0.2, 0.2, 0.2]) translate([fan_c[0] - 20, fan_c[1] - 20, zf - pi_stand - 21.5]) cube([40, 40, 20]);     // heatsink + fan
     color([0.12, 0.12, 0.12]) translate([-(pi_u + 58), pi_v + 50, zf - pi_stand - 10]) cube([51, 5, 8.5]);      // GPIO header
     color([0.85, 0.85, 0.85]) translate([-(pi_u + 11.2) - 4.5, pi_v - 24, zf - pi_stand - 5.5]) cube([9, 24, 4]);  // USB-C plug
     color([0.2, 0.2, 0.22]) translate([conv_c[0] - conv[0]/2, conv_c[1] - conv[1]/2, zf - 4.6 - conv[2]]) cube(conv);
