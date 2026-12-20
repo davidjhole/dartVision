@@ -78,9 +78,15 @@ ring ~1 mm and it springs back.
 **Cables:** USB + LED wires run in the groove on the hidden underside of each fin, down its inside face, out of
 the side just above the arm, then along the back of the arm (cable ties) to the middle.
 
-**Electronics:** the space behind the board at 12 o'clock, between the two upper arms (about 150 × 105 × 36 mm),
-is kept clear for an electronics box, and the hub already has its 2 mounting holes. `ebox` / `ebox_lid` in the
-.scad are a first draft – not part of the print list yet.
+**Electronics box** (`ebox.stl` + `ebox_lid.stl`): sits behind the board at 12 o'clock, between the two upper arms,
+and holds the Pi 4 (with a 30 mm fan in the lid), the 24 V → 5 V converter, the MOSFET board and the Wagos. One 24 V
+brick runs everything. It screws on from inside with 2 wood screws through the hub's 2 spare holes, so the board stays up.
+**Parts, printing and wiring, step by step: [WIRING.md](WIRING.md).**
+
+| File | Qty | Plate | Supports | Notes |
+|---|---|---|---|---|
+| `ebox.stl` | 1 | floor down (as saved) | none | 150 × 121 × 36 mm, M2.5 inserts in the Pi posts, M3 in the corner posts |
+| `ebox_lid.stl` | 1 | outer face down (as saved) | none | 4 × M3 × 8 |
 
 **Extra hardware:** 8× M4 heat-set inserts (fins), 8× M4 × 30 countersunk + 8× M4 nuts (arms to hub),
 8× M4 × 16 button head (fins to ring), 8× M4 × 16 cap (arms to fins), 3 longer wood screws for the board.

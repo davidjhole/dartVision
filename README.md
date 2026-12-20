@@ -143,7 +143,7 @@ Choose with `voice: output:` in `config.yaml`: `auto` (that), `computer`, `web` 
 
 A **180** flashes the screen and the web page. It can flash the light too, set in `lights:` in
 `config.yaml`:
-- **Pi + MOSFET** (dimmable): `type: gpio`, `pin: 18` (the Pi pin wired to the MOSFET's input),
+- **Pi + MOSFET** (dimmable; wiring in [hardware/WIRING.md](hardware/WIRING.md)): `type: gpio`, `pin: 18` (GPIO18, physical pin 12, wired to the MOSFET's PWM),
   `brightness: 0.8` for the normal level. Needs `pip install gpiozero` (already on Raspberry Pi OS).
 - **Smart plug / Wi-Fi controller** (Shelly, Tasmota, WLED...): `type: http`, `on_url:` and `off_url:`.
 - **Anything else**: `type: command`, `on_cmd:` and `off_cmd:`.
