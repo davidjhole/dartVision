@@ -8,6 +8,8 @@ Every mode has the same shape:
 """
 import copy
 
+from .checkout import checkout, suggest
+
 def parse(label):
     """'T20' -> (20, 3), 'D5' -> (5, 2), 'S1' -> (1, 1), 'SB' -> (25, 1), 'DB' -> (25, 2), MISS -> (0, 0)."""
     if label == "DB":
@@ -214,10 +216,10 @@ class X01(Game):
     def hint(self):
         if self.bust:
             return ""
-        left = self.state[self.player]["left"]
-        need = 3 - len(self.turn)
-        h = checkout_hint(left)
-        return h if h and len(h.split()) <= need else ""
+        st = self.state[self.player]
+        if not st["in"]:
+            return ""
+        return suggest(st["left"], 3 - len(self.turn), self.double_out)
 
     @property
     def mode_title(self):
@@ -327,24 +329,6 @@ MODES = [
 ]
 
 
-# simple checkout table for the common finishes (<= 170)
-def checkout_hint(left):
-    if left > 170 or left in (169, 168, 166, 165, 163, 162, 159) or left < 2:
-        return ""
-    singles = [(f"S{n}", n) for n in range(1, 21)] + [("SB", 25)]
-    trebles = [(f"T{n}", 3 * n) for n in range(20, 0, -1)]
-    doubles = [(f"D{n}", 2 * n) for n in range(20, 0, -1)] + [("DB", 50)]
-    for d in doubles:
-        if d[1] == left:
-            return d[0]
-    for a in trebles + singles:
-        for d in doubles:
-            if a[1] + d[1] == left:
-                return f"{a[0]} {d[0]}"
-    for a in trebles:
-        for b in trebles + singles:
-            for d in doubles:
-                if a[1] + b[1] + d[1] == left:
-                    return f"{a[0]} {b[0]} {d[0]}"
-    return ""
-
+def checkout_hint(left, darts=3, double_out=True):
+    """The checkout route for `left` as text ("T20 T20 DB"), or "" (see checkout.py)."""
+    return " ".join(checkout(left, darts, double_out))

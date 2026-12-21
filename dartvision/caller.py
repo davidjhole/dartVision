@@ -128,7 +128,7 @@ class TurnWatcher:
                                            "x01": isinstance(game, X01)})
         elif not game.turn and isinstance(game, X01):
             st = game.state[game.player]
-            if st["in"] and st["left"] <= 170 and checkout_hint(st["left"]):
+            if st["in"] and checkout_hint(st["left"], 3, game.double_out):
                 self._once(out, ("require", key), {"kind": "require", "player": game.player,
                                                    "left": st["left"]})
         return out

@@ -3,6 +3,13 @@
 Newest first. The update checker shows the section for the version you're updating to.
 
 ## Unreleased
+- **Better checkout suggestions.** The finish shown under the turn now uses the standard routes players
+  learn (e.g. 101 is T20 S9 D16, 82 is Bull D16, 60 is S20 D20, not T18 D3), aiming for the popular
+  doubles (D20, D16, D18 ...). It follows the darts left: with two darts 110/107/104/101 go
+  T20/T19/T18/T17 then bull, and with one dart on 50 it says bull. When you can't finish with the
+  darts left it suggests the set-up shot that leaves a good double, e.g. one dart on 57 shows
+  "S17 leaves 40", and a bogey number like 169 shows "T20 T20 S9 leaves 40". Straight-out games get
+  straight-out finishes (60 is T20), and nothing is suggested before you've doubled in.
 - **The Pi's health in the log.** Every 10 minutes, and straight away when something changes, a
   `health:` line gives the CPU temperature, whether the Pi is slowing itself down or getting too little
   power (`vcgencmd get_throttled` in plain words, e.g. `0x80000` = "since boot: hit the soft temperature

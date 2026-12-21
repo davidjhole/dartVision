@@ -33,7 +33,7 @@ def test_parse(label, expected):
 
 
 @pytest.mark.parametrize("left,hint", [
-    (40, "D20"), (50, "DB"), (170, "T20 T20 DB"), (100, "T20 D20"), (2, "D1"),
+    (40, "D20"), (50, "S18 D16"), (170, "T20 T20 DB"), (100, "T20 D20"), (2, "D1"),
     (169, ""), (171, ""), (1, ""), (159, "")])
 def test_checkout_hint(left, hint):
     assert checkout_hint(left) == hint
@@ -140,7 +140,28 @@ def test_x01_hint_only_when_reachable_with_darts_left():
     g._snap = dict(g.state["A"])
     assert g.hint() == "T20 D20"
     throw(g, "MISS", "MISS")
-    assert g.hint() == ""                        # needs two darts, one left
+    assert g.hint() == "T20 leaves 40"           # can't finish with one dart: set up a double
+
+
+def test_x01_hint_follows_the_darts_thrown():
+    g = X01(["A"], 501)
+    g.state["A"]["left"] = 101
+    g._snap = dict(g.state["A"])
+    assert g.hint() == "T20 S9 D16"
+    throw(g, "S1")                               # 100 left, two darts
+    assert g.hint() == "T20 D20"
+    throw(g, "S20")                              # 80 left, one dart: set up 40
+    assert g.hint() == "T16 leaves 32"           # a miss (S16) still leaves 64, T16 D8
+
+
+def test_x01_hint_straight_out_and_double_in():
+    g = X01(["A"], 301, double_out=False)
+    g.state["A"]["left"] = 60
+    g._snap = dict(g.state["A"])
+    assert g.hint() == "T20"
+    g = X01(["A"], 301, double_in=True)
+    g.state["A"]["left"] = 40
+    assert g.hint() == ""                        # not in yet
 
 
 def test_legs_and_match():
