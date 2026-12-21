@@ -18,7 +18,8 @@
 /* [Render] */
 // assembly | seg_plain | seg_leg_a | seg_leg_b | diffuser | hub | arm | leg_fin
 // Cameras sit rotated 90 deg (connector sideways): set rotate: 90 for them in config.yaml
-//   (later: ebox | ebox_lid - electronics box, space reserved behind the board at 12 o'clock)
+//   ebox | ebox_lid - electronics box behind the board at 12 o'clock (Pi 4, converter, MOSFET board)
+//   ebox_open - picture only: the box from behind with the lid off and stand-ins for the parts
 //   (wall/board-clamp version instead of the stand mount: leg | cam_cover | pad | knob)
 part = "assembly";
 
@@ -290,8 +291,8 @@ module hub() {
         }
         for (x=tp_holes) hull() for (dx=[-tp_slot, tp_slot]) translate([x + dx, 0, -hub_t - 1]) cylinder(d=tp_hole_d, h=hub_t + 2);
         translate([0, 0, -1.5]) cylinder(d=10, h=2);                     // marks the board's centre hole
-        for (p=ebox_bolts) translate([p[0], p[1], 0]) {                   // electronics box: M4 x 16 countersunk
-            translate([0, 0, -hub_t - 1]) cylinder(d=m4_clear, h=hub_t + 2);   // from the front, before the board
+        for (p=ebox_bolts) translate([p[0], p[1], 0]) {                   // 2 spare holes (the electronics box screws to the board itself)
+            translate([0, 0, -hub_t - 1]) cylinder(d=m4_clear, h=hub_t + 2);
             translate([0, 0, -2.3]) cylinder(d1=m4_clear, d2=8.6, h=2.31);
         }
         for (a=legs) rotate(a) for (r=arm_bolts) {                     // M4 x 30 countersunk from the front
@@ -556,55 +557,116 @@ module cam_key() {
 }
 
 // ---------- electronics box ----------
-// Behind the board at 12 o'clock, between the two upper arms (hidden from the front by the board).
-// Holds the ESP32-C3, MOSFET module, 24 V -> 5 V converter, DC socket; room for a Pi 5 later
-// (standoffs for its 58 x 49 holes). Lid on the back, 5 screws, vents over the Pi.
-ebox_d = 36;  ebox_wall = 2.5;
-ebox_z0 = -hub_t - ebox_d;                                   // back rim (lid side)
-ebox_bolts = [[-15, 50], [15, 50]];
-lid_scr = [[-63, 140], [63, 140], [-63, 84], [63, 84], [0, 54]];
-pi_holes = [for (x=[-29, 29], y=[80.5, 129.5]) [x, y]];
-module ebox2d() { offset(r=8) offset(delta=-8) polygon([[-25, 44], [25, 44], [75, 73], [75, 150], [-75, 150], [-75, 73]]); }
-module ebox() {
+// Behind the board at 12 o'clock, between the two upper arms and above the stand's steel bracket
+// (hidden from the front by the board). Holds the Raspberry Pi 4 (with its own heatsink + fan),
+// the 24 V -> 5 V converter, the MOSFET board and the Wago connectors.
+// The floor sits FLAT on the back of the board: 4 countersunk wood screws through it (no hub holes).
+// Seen from behind, the Pi is the normal way up and its USB + Ethernet ports poke out through the
+// RIGHT wall, so the 4 camera plugs sit above the upper arm, clear of the hub, bracket and pole.
+// The 24 V pigtail comes in through a notch in the bottom wall between 2 wrap / cable-tie posts.
+// Push-fit: plain pillars + locating pins; posts under the honeycomb lid press the Pi and the converter
+// down. The MOSFET board is foam-taped to the floor. Wiring: hardware/WIRING.md
+//
+// Written in "behind" coordinates: u to the right and v up as seen from BEHIND the board (v = mm above
+// the bull), w out from the back of the board towards the wall. ebox() turns it into model coordinates.
+ebox_bolts = [[-15, 50], [15, 50]];                          // the hub's 2 spare holes (unused)
+eb_wall = 2.5;  eb_floor = 2.5;  eb_lid_t = 2.5;
+eb_stand = 3;  eb_pcb = 1.6;  eb_pi_tall = 21;             // pillar; Pi board; underside of the board -> top of its fan (measured)
+eb_in = eb_stand + eb_pi_tall + 2;                         // floor -> lid, inside: 2 mm air over the fan
+eb_h = eb_floor + eb_in;                                   // box without the lid (28.5)
+eb_d = eb_h + eb_lid_t;                                    // 31 mm behind the board, lid on
+eb_bot = 62;  eb_top = 190;                                // mm above the bull; the bottom clears the hub (r 58)
+eb_plug = 50;  eb_plug_in = 12;  eb_port_out = 2.5;        // USB plug (measured): 38 mm stays outside the port
+eb_pu = 75 - eb_wall - 85;  eb_pv = 106.5;                 // Pi PCB corner; its right edge on the inside of the right wall
+eb_usbc = 40;                                              // room under it for the USB-C plug, which points down (measured: 40 mm
+                                                           // from the board edge before the cable bends), + 2 mm spare
+module eb_out2d() { offset(r=6) offset(delta=-6) polygon([[-56, eb_bot], [56, eb_bot], [75, 72.9], [75, eb_top], [-75, eb_top], [-75, 72.9]]); }
+module eb_in2d() { offset(delta=-eb_wall) eb_out2d(); }
+eb_pi_holes = [for (a=[3.5, 61.5], b=[3.5, 52.5]) [-12.5 + a, 106.5 + b]];
+eb_lid_posts = [[-60, 72], [60, 72], [-68, 182], [68, 182]];   // M3 heat-set inserts; whole, clear of the corners
+eb_screws = [[-57, 84], [20, 75], [30, 135], [-5, 180]];       // 4 x 16 countersunk wood screws into the board
+eb_conv = [25, 44, 20];  eb_conv_c = [-57.5, 140];             // converter body upright; 56 across the slotted ears
+eb_conv_pegs = [[-57.5, 115], [-57.5, 165]];                   // pegs through the ear slots
+eb_mos = [34, 17.5];  eb_mos_c = [27, 176];                    // MOSFET board over the Pi, green terminals on the left:
+                                                               // foam-taped to the floor (its holes are too small for printed pins)
+eb_pw_u = -40;  eb_pw_posts = [[-46.5, 80], [-33.5, 80]];      // 24 V pigtail notch + 2 wrap posts
+eb_led_u = -24;                                                // LED ring wire notch
+eb_wagos = [[-40, 115, 20, 31], [-40, 149, 20, 19], [-40, 171, 20, 13]];   // 221-415 (24 V +), 413 (24 V -), 412 (5 V)
+module eb_notches(e=0) {      // open at the rim, so the Pi drops in from the lid side; the lid closes them
+    translate([75 - eb_wall - 1 - e, eb_pv + 0.5 - e, eb_floor + eb_stand - 0.5 - e]) cube([eb_wall + 2 + 2*e, 55 + 2*e, 40]);   // USB + Ethernet
+    translate([eb_pw_u - 4 - e, eb_bot - 1 - e, eb_floor + 1 - e]) cube([8 + 2*e, eb_wall + 2 + 2*e, 40]);                      // 24 V pigtail
+    translate([eb_led_u - 3 - e, eb_bot - 1 - e, eb_floor + 1 - e]) cube([6 + 2*e, eb_wall + 2 + 2*e, 40]);                     // LED ring wire
+}
+module ebox_b() {
     difference() {
         union() {
-            translate([0, 0, ebox_z0]) difference() {
-                linear_extrude(ebox_d) ebox2d();
-                translate([0, 0, -1]) linear_extrude(ebox_d - ebox_wall + 1) offset(delta=-ebox_wall) ebox2d();
+            difference() { linear_extrude(eb_h) eb_out2d(); translate([0, 0, eb_floor]) linear_extrude(eb_h) eb_in2d(); }
+            for (p=eb_lid_posts) translate(p) cylinder(d=8, h=eb_h);
+            for (p=eb_pi_holes) {                                           // plain pillar + locating pin
+                translate([p[0], p[1], eb_floor - 0.01]) cylinder(d=6.5, h=eb_stand + 0.01);
+                translate([p[0], p[1], eb_floor + eb_stand - 0.01]) cylinder(d=2.4, h=3.2, $fn=32);
             }
-            intersection() {
-                translate([0, 0, ebox_z0]) linear_extrude(ebox_d) ebox2d();
-                union() {
-                    for (p=ebox_bolts) translate([p[0], p[1], -hub_t - 12]) cylinder(d=11, h=12);
-                    for (p=lid_scr) translate([p[0], p[1], ebox_z0]) cylinder(d=8, h=ebox_d);
-                    for (p=pi_holes) translate([p[0], p[1], -hub_t - ebox_wall - 5]) cylinder(d=6.5, h=5.01);
-                }
-            }
+            for (p=eb_conv_pegs) translate([p[0], p[1], eb_floor - 0.01]) cylinder(d=3.4, h=5, $fn=32);
+            for (p=eb_pw_posts) translate([p[0], p[1], eb_floor - 0.01]) {                      // wrap posts, flared tops
+                cylinder(d=6, h=8.01); translate([0, 0, 8]) cylinder(d1=6, d2=9, h=2); }
         }
-        for (p=ebox_bolts) translate([p[0], p[1], -hub_t - 9]) cylinder(d=m4_insert, h=9.01);
-        for (p=lid_scr)    translate([p[0], p[1], ebox_z0 - 0.01]) cylinder(d=m3_insert, h=7);
-        for (p=pi_holes)   translate([p[0], p[1], -hub_t - ebox_wall - 5.01]) cylinder(d=3.6, h=4.5);  // M2.5 inserts
-        // cable notches open at the lid edge (lay the cables in, the lid closes them)
-        translate([-18, 30, ebox_z0 - 1]) cube([36, 20, 15]);                                   // from the lower arms
-        for (s=[-1, 1]) translate([s*50, 58.5, ebox_z0 - 1]) rotate(s*31) translate([-15, -8, 0]) cube([30, 16, 15]);  // upper arms
-        translate([-52, 140, ebox_z0 - 1]) cube([24, 20, 11]);                                  // USB lead out to the laptop / screen
-        translate([40, 140, ebox_z0 + 18]) rotate([-90, 0, 0]) cylinder(d=12.2, h=20);          // 5.5 x 2.1 panel DC socket (24 V in)
+        for (p=eb_screws) {
+            translate([p[0], p[1], -1]) cylinder(d=4.4, h=eb_floor + 2);
+            translate([p[0], p[1], eb_floor - 2.2]) cylinder(d1=4.4, d2=8.5, h=2.21);
+        }
+        for (p=eb_lid_posts) translate([p[0], p[1], eb_h - 7]) cylinder(d=m3_insert, h=8);
+        eb_notches();
+        for (x=[-63:9:40]) translate([x - 1.6, eb_top - eb_wall - 1, 6]) cube([3.2, eb_wall + 2, eb_h - 10]);   // vents, top wall
     }
 }
-module ebox_lid() {      // lid-local: outer face at z = 0, lip towards +z (into the box)
+module eb_honeycomb(w, h, cell=7, wall=1.6) {
+    dx = cell + wall;  dy = (cell + wall)*sqrt(3)/2;
+    for (j=[0:ceil(h/dy)], i=[0:ceil(w/dx)]) translate([i*dx + (j%2)*dx/2, j*dy]) rotate(30) circle(d=cell/cos(30), $fn=6);
+}
+module ebox_lid_b() {   // in place on the box: plate w = eb_h .. eb_d, lip + pressers down into the box
+    translate([0, 0, eb_h]) difference() {
+        linear_extrude(eb_lid_t) eb_out2d();
+        translate([0, 0, -1]) linear_extrude(eb_lid_t + 2) intersection() {     // honeycomb, solid round the screws
+            offset(delta=-eb_wall - 4) eb_out2d();
+            translate([-80, eb_bot - 5]) eb_honeycomb(170, eb_top - eb_bot + 10);
+            difference() { square(600, center=true); for (p=eb_lid_posts) translate(p) circle(d=14); }
+        }
+        for (p=eb_lid_posts) translate([p[0], p[1], -1]) cylinder(d=m3_clear, h=10);
+    }
     difference() {
-        union() {
-            linear_extrude(2.5) ebox2d();
-            translate([0, 0, 2.5]) linear_extrude(3) difference() {
-                offset(delta=-ebox_wall - 0.3) ebox2d(); offset(delta=-ebox_wall - 2.3) ebox2d(); }
-        }
-        for (p=lid_scr) translate([p[0], p[1], -1]) cylinder(d=m3_clear, h=10);
-        for (i=[0:7]) translate([-45 + i*12.85 - 2, 85, -1]) cube([4, 42, 10]);                  // vents over the Pi
+        translate([0, 0, eb_h - 3]) linear_extrude(3.01) difference() { offset(delta=-eb_wall - 0.3) eb_out2d(); offset(delta=-eb_wall - 2.3) eb_out2d(); }
+        eb_notches(0.5);
+        for (p=eb_lid_posts) translate([p[0], p[1], 0]) cylinder(d=9, h=40);
     }
+    // pressers, 0.3 mm clear of the part (snug, not crushing): Pi corners (over the pins), converter
+    for (p=eb_pi_holes) translate([p[0], p[1], eb_floor + eb_stand + eb_pcb + 0.3]) difference() {
+        cylinder(d=6.5, h=eb_h - eb_floor - eb_stand - eb_pcb - 0.3 + 0.01); cylinder(d=3.2, h=40, $fn=32); }
+    for (s=[-1, 1]) translate([eb_conv_c[0], eb_conv_c[1] + s*12, eb_floor + eb_conv[2] + 0.3]) cylinder(d=6, h=eb_h - eb_floor - eb_conv[2] - 0.3 + 0.01);
 }
+// stand-ins for the parts, for pictures only (behind coordinates)
+module ebox_parts_b() {
+    z = eb_floor + eb_stand;  pu = eb_pu;  pv = eb_pv;
+    color([0.1, 0.45, 0.2]) translate([pu, pv, z]) cube([85, 56, eb_pcb]);                                         // Pi 4
+    color([0.13, 0.13, 0.14]) translate([pu + 1, pv + 6, z + eb_pcb]) cube([72, 44, eb_pi_tall - eb_pcb]);          // heatsink + fan
+    color([0.12, 0.12, 0.12]) translate([pu + 7, pv + 50.5, z + eb_pcb]) cube([51, 5, 8.5]);                      // GPIO header
+    for (b=[9, 27]) color([0.75, 0.75, 0.78]) translate([pu + 85 + eb_port_out - 17.5, pv + b - 7.5, z + eb_pcb]) cube([17.5, 15, 16]);
+    color([0.75, 0.75, 0.78]) translate([pu + 85 + eb_port_out - 21, pv + 45.75 - 8, z + eb_pcb]) cube([21, 16, 13.5]);
+    for (b=[9, 27], k=[0, 1]) color([0.08, 0.08, 0.08])                                                            // camera plugs
+        translate([pu + 85 + eb_port_out, pv + b - 6.5, z + eb_pcb + 1.5 + k*8.5]) cube([eb_plug - eb_plug_in, 13, 5.5]);
+    color([0.85, 0.85, 0.85]) translate([pu + 11.2 - 6, pv - eb_usbc, z + eb_pcb]) cube([12, eb_usbc, 7]);                // USB-C plug
+    color([0.8, 0.8, 0.82]) translate([eb_conv_c[0] - eb_conv[0]/2, eb_conv_c[1] - eb_conv[1]/2, eb_floor]) cube(eb_conv);
+    color([0.05, 0.05, 0.05]) translate([eb_mos_c[0] - eb_mos[0]/2, eb_mos_c[1] - eb_mos[1]/2, eb_floor + 1]) cube([eb_mos[0], eb_mos[1], eb_pcb]);
+    color([0.1, 0.6, 0.3]) translate([eb_mos_c[0] - 17, eb_mos_c[1] - 5, eb_floor + 1 + eb_pcb]) cube([7, 10, 9]);
+    color([0.15, 0.35, 0.8]) translate([eb_mos_c[0] + 9, eb_mos_c[1] - 8, eb_floor + 1 + eb_pcb]) cube([8, 16, 10]);
+    for (w=eb_wagos) color([0.9, 0.55, 0.1]) translate([w[0], w[1], eb_floor]) cube([w[2], w[3], 8.1]);
+}
+module ebox()       rotate([0, 180, 0]) ebox_b();               // model coordinates (z = 0 back of the board)
+module ebox_lid()   translate([0, 0, eb_d]) rotate([180, 0, 0]) ebox_lid_b();   // print: outer face down (turned over, not mirrored)
+module ebox_parts() rotate([0, 180, 0]) ebox_parts_b();
 module stand_mount() {
     color(c_leg) hub();
-    // electronics box (ebox / ebox_lid) not fitted yet: its space at 12 o'clock and the 2 hub bolts are kept
+    color(c_leg) ebox();
+    color(c_leg) rotate([0, 180, 0]) ebox_lid_b();
     for (a=legs) rotate(a) { color(c_leg) arm(); color(c_leg) leg_fin(); }
 }
 module surround_model() { color([0.08,0.08,0.09]) difference() { cylinder(r=355, h=40, $fn=180); translate([0,0,-1]) cylinder(r=Rb + 1, h=42, $fn=180); } }
@@ -651,6 +713,7 @@ if (part == "pad")       pad();
 if (part == "hub")       translate([0, 0, hub_t]) hub();                       // flat, back face down
 if (part == "arm")       rotate(45) translate([-(lap_r0 + post_r1)/2, 0, arm_d]) arm();   // back face down, diagonal on the bed
 if (part == "leg_fin")   translate([0, 0, zbl - 0.2]) rotate([180, 0, 0]) leg_fin();   // upside down: pod top + fin top on the bed
-if (part == "ebox")      translate([0, 0, -hub_t]) rotate([180, 0, 0]) ebox();     // floor on the bed
-if (part == "ebox_lid")  ebox_lid();
+if (part == "ebox")      ebox_b();                                            // floor on the bed
+if (part == "ebox_lid")  ebox_lid();                                          // outer face on the bed
+if (part == "ebox_open") { color([0.55, 0.56, 0.6]) ebox_b(); ebox_parts_b(); }   // seen from behind, lid off
 if (part == "knob")      knob();
