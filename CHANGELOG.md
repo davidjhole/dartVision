@@ -3,6 +3,18 @@
 Newest first. The update checker shows the section for the version you're updating to.
 
 ## Unreleased
+- **Better checkout suggestions.** The finish shown under the turn now uses the standard routes players
+  learn (e.g. 101 is T20 S9 D16, 82 is Bull D16, 60 is S20 D20, not T18 D3), aiming for the popular
+  doubles (D20, D16, D18 ...). It follows the darts left: with two darts 110/107/104/101 go
+  T20/T19/T18/T17 then bull, and with one dart on 50 it says bull. When you can't finish with the
+  darts left it suggests the set-up shot that leaves a good double, e.g. one dart on 57 shows
+  "S17 leaves 40", and a bogey number like 169 shows "T20 T20 S9 leaves 40". Straight-out games get
+  straight-out finishes (60 is T20), and nothing is suggested before you've doubled in.
+- **New play screen** (phone, laptop / TV page and the app window): the players sit side by side in
+  boxes (name, score, average, and "Turn" with this turn's score for the player throwing), three to a
+  row on a laptop or TV and two on a phone; the "this turn" line and the separate turn total are gone.
+  The suggestion is a big box under the darts: green **CHECKOUT**, yellow **SET UP FOR NEXT TURN**,
+  or red for a bust. The app window gets Undo, Miss, Darts out and Menu buttons like the phone page.
 - **Every dart is called out**, not just the turn's score: "Treble twenty", "Double sixteen", "Five",
   "Bullseye", "Miss", then the total after the third dart. In every game (cricket and around the
   clock too). A busting or winning dart is covered by "Bust" / "Game shot". A corrected dart is

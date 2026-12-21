@@ -301,11 +301,17 @@ input{font:inherit;flex:1;padding:12px;border-radius:12px;border:1px solid var(-
 .wrap{display:grid;grid-template-columns:1fr;gap:14px;max-width:1400px;margin:auto}
 @media(min-width:900px){.wrap{grid-template-columns:1.1fr 1fr}}
 .title{color:var(--muted);font-size:15px}
-.pcard{display:flex;justify-content:space-between;align-items:center;background:var(--panel);border-radius:16px;padding:12px 18px;margin:8px 0}
-.pcard.on{background:var(--card);box-shadow:inset 8px 0 0 var(--active)}
+#pcards{display:grid;grid-template-columns:repeat(var(--pc,2),1fr);gap:10px;margin:8px 0 12px}
+.pcard{background:var(--panel);border-radius:16px;padding:10px 12px 12px;text-align:center;border-top:6px solid transparent}
+.pcard.on{background:var(--card);border-top-color:var(--active)}
+.pturn{font-size:15px;color:var(--muted);min-height:22px;margin-top:2px}
+#pcards.many .pbig{font-size:clamp(34px,5vw,54px)}
+#pcards.many .pname{font-size:18px}
+#pcards.many .pcard{padding:6px 10px 8px}
+.pturn b{color:var(--text);font-size:22px;font-weight:900;margin-left:4px}
 .pname{font-weight:800;font-size:clamp(18px,3vw,30px)}
 .psmall{color:var(--muted);font-size:14px}
-.pbig{font-weight:900;font-size:clamp(40px,9vw,96px);letter-spacing:-1px}
+.pbig{font-weight:900;font-size:clamp(44px,8vw,84px);letter-spacing:-1px;line-height:1.05}
 .pcard.on .pbig{color:var(--accent)}
 .dots span{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--dim);margin-right:5px}
 .dots span.w{background:var(--good)}
@@ -316,8 +322,13 @@ input{font:inherit;flex:1;padding:12px;border-radius:12px;border:1px solid var(-
 .dart .p{color:var(--muted)}
 .totalrow{display:flex;justify-content:space-between;align-items:baseline;margin:10px 2px}
 .total{font-size:34px;font-weight:900}
-.hint{color:var(--good);font-weight:800}
-.bust{color:var(--bad);font-weight:800}
+#hint{margin:12px 0 4px}
+.hint,.bust{display:block;text-align:center;font-weight:900;font-size:clamp(28px,4.5vw,40px);padding:6px 8px 10px;border-radius:16px}
+.hint{color:var(--good);border:2px solid var(--good);background:rgba(80,200,90,.10)}
+.bust{color:var(--bad);border:2px solid var(--bad);background:rgba(230,60,60,.10)}
+.hint.setup{color:var(--accent);border-color:var(--accent);background:rgba(255,200,0,.10)}
+.hint .k{display:block;font-size:12px;font-weight:700;letter-spacing:2px;color:var(--muted);margin-bottom:0}
+.hint .lv{font-size:.6em;color:#ccc;font-weight:700}
 .status{color:var(--accent);font-size:15px;min-height:20px}
 .ctl{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}
 .board{width:100%;max-width:640px;margin:auto;display:block}
@@ -463,9 +474,8 @@ font-weight:900;font-size:min(40vw,60vh);color:var(--accent);border:24px solid v
   <div>
     <div class="row"><div class="title" id="gtitle" style="flex:1"></div><button class="vbtn" onclick="toggleVoice()">Voice off</button></div>
     <div id="pcards"></div>
-    <div class="sub"><span id="who"></span> - this turn <span class="small">(tap a dart to correct it)</span></div>
     <div class="darts" id="darts"></div>
-    <div class="totalrow"><div>turn <span class="total" id="total"></span></div><div id="hint"></div></div>
+    <div id="hint"></div>
     <div class="status" id="status"></div>
     <div class="ctl">
       <button onclick="act({type:'undo'})">Undo</button>
@@ -597,14 +607,17 @@ function render(){
   $('startb').disabled=!M.players.length;$('startb').textContent=M.players.length?'Start':'Add a player to start';
   $('kpo').classList.add('hidden');$('bano').classList.add('hidden');return}
  const G=S.game;$('gtitle').textContent=G.title;
- $('pcards').innerHTML=G.players.map(p=>`<div class="pcard ${p.active?'on':''}"><div><div class="pname">${esc(p.name)}</div><div class="psmall">${p.small}</div>
-  ${G.legs_to_win>1?'<div class="dots">'+Array.from({length:G.legs_to_win},(_,k)=>`<span class="${k<p.legs?'w':''}"></span>`).join('')+'</div>':''}</div><div class="pbig">${p.big}</div></div>`).join('');
- $('who').textContent=G.player;
+ // player boxes side by side: up to 3 a row on a wide screen (laptop / TV), 2 on a phone
+ $('pcards').classList.toggle('many',G.players.length>3);
+ $('pcards').style.setProperty('--pc',Math.max(1,Math.min(G.players.length,innerWidth>=900?3:2)));
+ $('pcards').innerHTML=G.players.map(p=>`<div class="pcard ${p.active?'on':''}"><div class="pname">${esc(p.name)}</div><div class="pbig">${p.big}</div><div class="psmall">${p.small}</div>
+  ${G.legs_to_win>1?'<div class="dots">'+Array.from({length:G.legs_to_win},(_,k)=>`<span class="${k<p.legs?'w':''}"></span>`).join('')+'</div>':''}
+  <div class="pturn">${p.active?`Turn <b>${G.total}</b>`:''}</div></div>`).join('');
  const cols=['var(--m0)','var(--m1)','var(--m2)'];
  $('darts').innerHTML=[0,1,2].map(i=>{const d=G.turn[i];return `<div class="dart ${d?'has':''}" style="${d?'border-top-color:'+cols[i]:''}" onclick="${i<=G.turn.length?'openKp('+i+')':''}">
   <div class="l">${d?d[0]:'-'}</div><div class="p">${d?d[1]:''}</div></div>`}).join('');
- $('total').textContent=G.total;
- $('hint').innerHTML=G.bust?'<span class="bust">BUST - pull the darts</span>':(G.hint?`<span class="hint">${G.hint}</span>`:'');
+ const hm=(G.hint||'').match(/^(.*) leaves (\d+)$/);
+ $('hint').innerHTML=G.bust?'<span class="bust">BUST - pull the darts</span>':(!G.hint?'':hm?`<span class="hint setup"><span class="k">Set up for next turn</span>${hm[1]} <span class="lv">leaves ${hm[2]}</span></span>`:`<span class="hint"><span class="k">Checkout</span>${G.hint}</span>`);
  $('status').textContent=S.status||'';
  $('table').innerHTML=G.table?'<table class="cr">'+'<tr><td></td>'+G.players.map(p=>`<td style="font-size:15px;color:${p.active?'var(--accent)':'var(--muted)'}">${esc(p.name)}</td>`).join('')+'</tr>'+
   G.table.map(r=>`<tr><td class="${r[2]?'closed':'n'}">${r[0]}</td>`+r[1].map(m=>`<td class="mk ${m>=3?'c':''}">${['','/','X','&#9711;'][Math.min(m,3)]}</td>`).join('')+'</tr>').join('')+'</table>':'';

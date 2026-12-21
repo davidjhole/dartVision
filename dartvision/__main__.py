@@ -833,6 +833,9 @@ def cmd_play(args):
             continue
 
         # ------------------------------------------------ playing
+        if hit and hit.startswith("btn_"):
+            act({"type": hit[4:]})
+            continue
         if hit and hit.startswith("dart"):
             j = int(hit[4:])
             if j <= len(game.turn):
