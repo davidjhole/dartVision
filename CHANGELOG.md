@@ -14,7 +14,7 @@ Newest first. The update checker shows the section for the version you're updati
   boxes (name, score, average, and "Turn" with this turn's score for the player throwing), three to a
   row on a laptop or TV and two on a phone; the "this turn" line and the separate turn total are gone.
   The suggestion is a big box under the darts: green **CHECKOUT**, yellow **SET UP FOR NEXT TURN**,
-  or red for a bust.
+  or red for a bust. The app window gets Undo, Miss, Darts out and Menu buttons like the phone page.
 - **Every dart is called out**, not just the turn's score: "Treble twenty", "Double sixteen", "Five",
   "Bullseye", "Miss", then the total after the third dart. In every game (cricket and around the
   clock too). A busting or winning dart is covered by "Bust" / "Game shot". A corrected dart is

@@ -207,6 +207,21 @@ def draw_play(W, H, game, frames, names, overlays, status, marks, show_cams=Fals
             text(out, "  " + small, (x0 + from_w, by1 - int(28 * u)), ssz, (200, 200, 200), 2, FONT)
         else:
             text(out, big, (cx, by1 - int(28 * u)), bsz, col, 3, BOLD, "c")
+        y = by1 + int(20 * u)
+    else:
+        y += int(20 * u)
+
+    # ---- buttons, as on the phone page (keys work too)
+    bgap = int(12 * u)
+    bbw = (left_w - 2 * pad - 3 * bgap) // 4
+    bbh = int(56 * u)
+    for j, (name, lab) in enumerate([("undo", "Undo"), ("miss", "Miss"), ("darts_out", "Darts out"),
+                                     ("menu", "Menu")]):
+        x0 = pad + j * (bbw + bgap)
+        box(out, (x0, y), (x0 + bbw, y + bbh), CARD, int(12 * u))
+        text(out, lab, (x0 + bbw // 2, y + int(bbh * 0.62)), fit_size(lab, FONT, 1, bbw - int(16 * u), 0.7 * u),
+             WHITE, 1, FONT, "c")
+        hits[f"btn_{name}"] = (x0, y, x0 + bbw, y + bbh)
 
     # ---- status + keys at the bottom left
     yb = H - pad
