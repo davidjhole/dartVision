@@ -8,7 +8,7 @@ whole wire layout back over the live image so you can see it fits.
 import cv2
 import numpy as np
 
-from . import board
+from . import board, calcheck
 from .config import save_calibration, load_calibration
 
 WIN = "dartvision calibrate"
@@ -189,6 +189,7 @@ class WebCalibrator:
         self.order = [c.name for c in cams]
         self.folder = folder
         self.on_saved = on_saved
+        self._views = {}                          # camera: (picture, H) from the last check()
 
     def cameras(self):
         out = []
@@ -254,3 +255,73 @@ class WebCalibrator:
         if self.on_saved:
             self.on_saved(name)
         return {"ok": True, "err": round(err, 2)}
+
+    def check(self):
+        """Take a picture from every calibrated camera and measure how far out each calibration is
+        (see calcheck). The pictures are kept for above_jpeg(), measure() and line_up()."""
+        out, views = [], {}
+        for n in self.order:
+            cal, f = load_calibration(n, self.folder), self.cams[n].read()
+            row = {"name": n, "calibrated": bool(cal), "picture": f is not None,
+                   "points": [], "typical": None, "worst": None, "worst_at": None}
+            if cal and f is not None:
+                H, size = cal["H"], cal.get("image_size")
+                if size and tuple(size) != (f.shape[1], f.shape[0]):       # calibrated at another resolution
+                    H = np.diag([f.shape[1] / size[0], f.shape[0] / size[1], 1.0]) @ H
+                views[n] = (f, H)
+                row.update(calcheck.measure(f, H), H=H.tolist(), **adjust_points(H, f.shape))
+            out.append(row)
+        self._views = views
+        return {"cameras": out, "r": calcheck.TOP_R}
+
+    def above_jpeg(self, name=None, quality=85):
+        """The board from above, from the pictures check() took: one camera, or all of them joined up."""
+        views = self._views
+        use = list(views.values()) if name is None else [views[name]] if name in views else []
+        if not use:
+            return None
+        top = calcheck.from_above(use, 860 if name is None else 1290)     # one camera can be zoomed in on
+        ok, buf = cv2.imencode(".jpg", top, [cv2.IMWRITE_JPEG_QUALITY, quality])
+        return buf.tobytes() if ok else None
+
+    def _view(self, name, H):
+        if name not in self._views:
+            raise ValueError("take the pictures again first")
+        try:
+            H = np.array(H, np.float64)
+            ok = H.shape == (3, 3) and np.isfinite(H).all() and abs(np.linalg.det(H)) > 1e-9
+        except (TypeError, ValueError):
+            ok = False
+        if not ok:
+            raise ValueError("bad calibration")
+        return self._views[name][0], H
+
+    def measure(self, name, H):
+        """How far out a calibration being tried on the page is, on check()'s picture. Saves nothing."""
+        return {"ok": True, **calcheck.measure(*self._view(name, H))}
+
+    def line_up(self, name, H):
+        """Line a camera up from its picture. Saves nothing: the page shows it first."""
+        r = calcheck.line_up(*self._view(name, H))
+        return {"ok": True, "found": False} if r is None else {"ok": True, "found": True, "H": r[0].tolist(), **r[1]}
+
+
+def adjust_points(H, shape):
+    """The points the page adjusts a camera's calibration with (indexes into WEB_TARGETS): the bull,
+    and the outer double wires in its picture on its own side of the board.
+    handles: the 4 to drag (bull, left, nearest, right). targets: all of them, saved as its points; mm: where those are on the board."""
+    h, w = shape[:2]
+    bull = board.board_to_image([(0, 0)], H)[0]
+    seen = []
+    for i in range(1, len(WEB_TARGETS)):
+        x, y = board.board_to_image([WEB_TARGETS[i][1]], H)[0]
+        if 0 <= x < w and bull[1] + (h - bull[1]) / 8 < y < h:
+            seen.append((float(x), float(y), i))
+    if len(seen) < 3:
+        return {"handles": [], "targets": [], "mm": []}
+    seen.sort()
+    left, right = seen[0], seen[-1]
+    near = max(seen[1:-1], key=lambda p: p[1])
+    targets = [0] + [p[2] for p in seen]
+    return {"handles": [0, left[2], near[2], right[2]], "targets": targets,
+            "mm": [[round(float(v), 2) for v in WEB_TARGETS[t][1]] for t in targets]}
