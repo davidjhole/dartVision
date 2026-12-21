@@ -183,6 +183,50 @@ def test_corrected_or_undone_dart_called_again():
     assert said(w, g) == ["Treble twenty"]
 
 
+def test_win_called_again_after_a_correction_takes_it_back():
+    g, w = X01(["Dave", "Sam"], start=40), TurnWatcher()
+    w.observe(g)
+    throw(g, D20)                                  # misread as the winning double
+    assert said(w, g) == ["Game shot, and the match!"]
+    g.set_dart(0, *S20)                            # corrected: it was a single 20
+    assert said(w, g) == ["Twenty"]
+    throw(g, ("D10", 20))                          # the real winning dart
+    assert said(w, g) == ["Game shot, and the match!"]
+
+
+def test_win_called_again_when_a_dart_of_the_winning_turn_is_corrected():
+    g, w = X01(["Dave", "Sam"], start=60), TurnWatcher()
+    w.observe(g)
+    throw(g, ("S5", 5))                            # misread: it was a 1
+    throw(g, ("S15", 15))
+    said(w, g)
+    throw(g, D20)
+    assert said(w, g) == ["Game shot, and the match!"]
+    g.set_dart(0, "S1", 1)                         # corrected after the win (Close on the banner, then a fix)
+    g.set_dart(1, "S19", 19)                       # 1 + 19 + D20 = 60: still a win
+    assert said(w, g)[-1] == "Game shot, and the match!"
+    assert said(w, g) == []                        # once per correction
+
+
+def test_win_called_again_after_correcting_the_winning_dart_to_another_double():
+    g, w = X01(["Dave", "Sam"], start=40), TurnWatcher()
+    w.observe(g)
+    throw(g, ("S20", 20), ("D10", 20))
+    assert said(w, g) == ["Twenty", "Game shot, and the match!"]
+    g.set_dart(0, "D5", 10)
+    g.set_dart(1, "D15", 30)                       # still a win
+    assert "Game shot, and the match!" in said(w, g)
+
+
+def test_win_called_after_a_misread_last_dart_is_corrected():
+    g, w = X01(["Dave", "Sam"], start=40), TurnWatcher()
+    w.observe(g)
+    throw(g, S20)
+    assert said(w, g) == ["Twenty"]
+    g.set_dart(0, *D20)
+    assert said(w, g) == ["Game shot, and the match!"]
+
+
 def test_cricket_calls_each_dart():
     g, w = Cricket(["Dave", "Sam"]), TurnWatcher()
     w.observe(g)

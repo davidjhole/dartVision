@@ -3,6 +3,8 @@
 Newest first. The update checker shows the section for the version you're updating to.
 
 ## Unreleased
+- **"Game shot" is called again after a correction.** Correcting a dart after a win (still a win,
+  or taking the win back and then winning again) used to finish silently. Now the win is called again.
 - **The version number goes up with every update.** It was stuck on v0.1.1. The last number now counts the
   changes merged to `main` (e.g. v0.1.56), and `python -m dartvision update` notices every one of them
   instead of always saying "You're up to date".
