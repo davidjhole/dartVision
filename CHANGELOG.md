@@ -3,6 +3,9 @@
 Newest first. The update checker shows the section for the version you're updating to.
 
 ## Unreleased
+- **"Darts it got wrong" fills the screen** (Settings) instead of a popup that ran off the top on a laptop.
+  The list sits beside the picture on a laptop and under it on a phone, only the list scrolls, the newest
+  dart opens straight away, and **Close** is always in view and takes you back to Settings.
 - **Better checkout suggestions.** The finish shown under the turn now uses the standard routes players
   learn (e.g. 101 is T20 S9 D16, 82 is Bull D16, 60 is S20 D20, not T18 D3), aiming for the popular
   doubles (D20, D16, D18 ...). It follows the darts left: with two darts 110/107/104/101 go

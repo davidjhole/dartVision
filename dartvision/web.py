@@ -383,10 +383,21 @@ table.cr td.n{color:var(--text)} table.cr td.closed{color:var(--dim)}
 #setup{max-width:1100px;margin:auto}
 .accrow{display:flex;gap:10px;align-items:center;background:var(--panel);border-radius:12px;padding:10px 14px;margin:6px 0;cursor:pointer}
 .accrow b{min-width:4.5em} .accrow.on{box-shadow:inset 4px 0 0 var(--accent)}
-.accpics{position:relative;line-height:0;background:#000;border-radius:10px;overflow:hidden;margin:8px 0}
+.accpics{position:relative;line-height:0;background:#000;border-radius:10px;overflow:hidden;width:100%}
 .accpics img{width:100%;display:block}
 .acctip{position:absolute;width:26px;height:26px;margin:-13px 0 0 -13px;border:3px solid var(--bad);border-radius:50%}
-.acco .panel{max-height:90vh;overflow:auto;width:min(900px,100%)}
+/* the whole screen, no page scroll: only the list scrolls. Tall screens: picture above the list; wide: beside it */
+#acco{position:fixed;inset:0;z-index:5;background:var(--bg);display:flex;flex-direction:column;gap:10px;
+padding:max(12px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}
+#acco h2{margin:0;flex:1}
+#acco .small{color:var(--muted)}
+.accbody{flex:1;min-height:0;display:flex;flex-direction:column;gap:10px}
+#accview{flex:none;display:flex;flex-direction:column;min-width:0}
+#acclist{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain}
+.accrow:first-child{margin-top:0}
+@media(min-aspect-ratio:1/1){.accbody{flex-direction:row-reverse}
+#accview{flex:1;min-height:0} #acclist{flex:0 0 clamp(230px,28%,340px)}
+.accstage{flex:1;min-height:0;display:flex;align-items:flex-start;justify-content:center}}
 .scams{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;margin:10px 0}
 .scam{background:var(--panel);border-radius:14px;padding:10px;border:2px solid transparent}
 .scam.on{border-color:var(--good)}
@@ -504,10 +515,10 @@ font-weight:900;font-size:min(40vw,60vh);color:var(--accent);border:24px solid v
   <h2 id="lostt">Lost connection</h2><div id="lostl" class="title"></div><br>
   <div class="small">This page reconnects by itself when dartvision is running again.</div>
 </div></div>
-<div id="acco" class="overlay acco hidden" onclick="if(event.target===this)closeAcc()"><div class="panel">
-  <div class="row"><h2 style="flex:1">Darts it got wrong</h2><button onclick="closeAcc()">Close</button></div>
-  <div class="small">Darts you corrected, typed in or undid, and ones it couldn't read - newest first. Tap one to see what each camera saw (red ring: where that camera put the tip).</div>
-  <div id="accview"></div><div id="acclist"></div></div></div>
+<div id="acco" class="hidden">
+  <div class="row"><h2>Darts it got wrong</h2><button onclick="closeAcc()">Close</button></div>
+  <div class="small">Newest first. Tap one to see what each camera saw. Red ring: where that camera put the tip.</div>
+  <div class="accbody"><div id="accview"></div><div id="acclist"></div></div></div>
 <div id="logo" class="overlay hidden" onclick="if(event.target===this)toggleLog()"><div class="panel logp">
   <h2>Log</h2>
   <div class="hcard" id="hcard"></div>
@@ -567,8 +578,14 @@ function renderAcc(){const off=!ACC;$('accbtn').classList.toggle('hidden',off||!
  $('accthis').textContent=off?'recording is off':ACC.session?accText(ACC.this,ACC.save):'not recording';
  $('accall').textContent=off?'-':accText(ACC.all,ACC.save)+(ACC.sessions>1?` - ${ACC.sessions} sessions`:'');
  if(!$('acco').classList.contains('hidden'))renderAccList()}
-function openAcc(){accSel=null;$('acco').classList.remove('hidden');renderAccList()}
-function closeAcc(){$('acco').classList.add('hidden')}
+function openAcc(){$('acco').classList.remove('hidden');document.documentElement.style.overflow='hidden';
+ $('acclist').scrollTop=0;if(ACC&&ACC.wrong.length)accPick(0);else renderAccList()}
+function closeAcc(){$('acco').classList.add('hidden');document.documentElement.style.overflow=''}
+// The picture box is as big as fits and exactly the picture's shape (what's drawn on it is placed in %).
+// Worked out as a ratio, so the page zoom on big screens doesn't matter.
+function accFit(){const i=$('accimg');if(!i||!i.naturalWidth)return;const b=i.parentNode,s=b.parentNode.getBoundingClientRect();
+ b.style.width=matchMedia('(min-aspect-ratio:1/1)').matches&&s.width?Math.min(100,100*s.height/s.width*i.naturalWidth/i.naturalHeight)+'%':''}
+addEventListener('resize',accFit);
 function accPick(i){accSel=i;const w=ACC.wrong[i];accCam=w.cams[0]||'';accWhich='after';renderAccList()}
 function renderAccList(){const W=(ACC&&ACC.wrong)||[];
  const what=w=>w.source==='undone'?`<b>${esc(w.read)}</b> no dart there (undone)`:w.source==='unread'?`<b>?</b> couldn't read it`:
@@ -580,9 +597,9 @@ function renderAccList(){const W=(ACC&&ACC.wrong)||[];
  v.innerHTML=`<div class="tabs">${w.cams.map((c,j)=>`<button class="${c===accCam?'on':''}" onclick="accCam=ACC.wrong[accSel].cams[${j}];renderAccList()">${esc(c)}</button>`).join('')}
   <button class="${accWhich==='before'?'on':''}" onclick="accWhich='before';renderAccList()">Before</button>
   <button class="${accWhich==='after'?'on':''}" onclick="accWhich='after';renderAccList()">After</button></div>
-  <div class="accpics"><img id="accimg" src="/rec/pic?id=${encodeURIComponent(w.id)}&cam=${encodeURIComponent(accCam)}&which=${accWhich}">
-  ${tip&&accWhich==='after'?'<div class="acctip" id="acctip"></div>':''}</div>`;
- const img=$('accimg');img.onload=()=>{const t=$('acctip');if(t&&tip){t.style.left=(100*tip[0]/img.naturalWidth)+'%';t.style.top=(100*tip[1]/img.naturalHeight)+'%'}}}
+  <div class="accstage"><div class="accpics"><img id="accimg" src="/rec/pic?id=${encodeURIComponent(w.id)}&cam=${encodeURIComponent(accCam)}&which=${accWhich}">
+  ${tip&&accWhich==='after'?'<div class="acctip" id="acctip"></div>':''}</div></div>`;
+ const img=$('accimg');img.onload=()=>{accFit();const t=$('acctip');if(t&&tip){t.style.left=(100*tip[0]/img.naturalWidth)+'%';t.style.top=(100*tip[1]/img.naturalHeight)+'%'}}}
 function closeSettings(){setOpen=false;render();scrollTo(0,0)}
 function needGo(){if(S.no_cameras&&S.can_setup)act({type:'setup_open'});else if(S.can_calibrate)openCal();else openSettings()}
 function render(){
