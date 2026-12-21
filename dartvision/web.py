@@ -297,6 +297,7 @@ h1{font-size:22px;margin:4px 0 14px;font-weight:800}
 .opt b{color:var(--accent)}
 input{font:inherit;flex:1;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--text)}
 .start{width:100%;margin-top:16px;background:var(--good);color:#111;font-weight:800;font-size:20px;padding:16px}
+.start:disabled{background:var(--card);color:var(--muted);cursor:default}
 .wrap{display:grid;grid-template-columns:1fr;gap:14px;max-width:1400px;margin:auto}
 @media(min-width:900px){.wrap{grid-template-columns:1.1fr 1fr}}
 .title{color:var(--muted);font-size:15px}
@@ -399,7 +400,7 @@ font-weight:900;font-size:min(40vw,60vh);color:var(--accent);border:24px solid v
   <div class="sub">Players</div><div id="players"></div>
   <div class="row"><input id="pname" placeholder="Add a player" maxlength="14" autocomplete="off">
   <button onclick="addPlayer()">Add</button></div>
-  <button class="start" onclick="act({type:'start'})">Start</button>
+  <button id="startb" class="start" onclick="act({type:'start'})">Start</button>
   </div>
 </div>
 <div id="settings" class="hidden">
@@ -592,7 +593,8 @@ function render(){
  if(menu){const M=S.menu;
   $('modes').innerHTML=M.modes.map((m,i)=>`<button class="${i==M.mode?'on':''}" onclick="act({type:'mode',i:${i}})">${esc(m)}</button>`).join('');
   $('opts').innerHTML=M.opts.map((o,i)=>`<div class="opt"><span>${o[0]}</span><span><button onclick="act({type:'opt',row:${i+1},step:-1})">&lsaquo;</button> <b>${o[1]}</b> <button onclick="act({type:'opt',row:${i+1},step:1})">&rsaquo;</button></span></div>`).join('');
-  $('players').innerHTML=M.players.map((p,i)=>`<div class="opt"><b style="color:var(--text)">${esc(p)}</b><button onclick="act({type:'remove_player',i:${i}})">remove</button></div>`).join('');
+  $('players').innerHTML=M.players.length?M.players.map((p,i)=>`<div class="opt"><b style="color:var(--text)">${esc(p)}</b><button onclick="act({type:'remove_player',i:${i}})">remove</button></div>`).join(''):'<div class="opt" style="color:var(--muted)">No players yet</div>';
+  $('startb').disabled=!M.players.length;$('startb').textContent=M.players.length?'Start':'Add a player to start';
   $('kpo').classList.add('hidden');$('bano').classList.add('hidden');return}
  const G=S.game;$('gtitle').textContent=G.title;
  $('pcards').innerHTML=G.players.map(p=>`<div class="pcard ${p.active?'on':''}"><div><div class="pname">${esc(p.name)}</div><div class="psmall">${p.small}</div>

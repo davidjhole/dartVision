@@ -144,7 +144,7 @@ def test_play_starts_with_no_cameras_and_opens_camera_setup(tmp_path):
                                           "cameras: []\n")
     port = _free_port()
     env = dict(os.environ, PYTHONPATH=os.path.abspath(ROOT), DISPLAY="", WAYLAND_DISPLAY="")
-    p = subprocess.Popen([sys.executable, "-m", "dartvision", "play", "--headless", "--port", str(port), "--no-record"],
+    p = subprocess.Popen([sys.executable, "-m", "dartvision", "play", "Dave", "--headless", "--port", str(port), "--no-record"],
                          cwd=tmp_path, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     base = f"http://127.0.0.1:{port}"
 
