@@ -100,6 +100,9 @@ For each camera, tap on its picture: **1** the bull centre, then where a wire me
 - **New picture** takes a fresh still from the camera, **Undo** removes the last point.
 
 It's used straight away – no restart – and the menu warns while a camera isn't calibrated yet.
+
+**Which camera is out?** **Settings > Compare cameras** (darts out first) finds the coloured double and treble
+beds in each camera's picture and shows where that camera's calibration puts them, against the real board, in mm.
 The picture is a still, so it doesn't matter if someone walks past while you're tapping.
 
 **On the computer itself (with a screen):** `python -m dartvision calibrate` opens a window instead:

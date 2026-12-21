@@ -4,7 +4,8 @@ The game loop puts its state here with publish(); the page polls /state and send
 which the game loop picks up with take_actions(). Standard library only.
 
 Calibration from the page: set_calibrator() hands over an object (calibrate.WebCalibrator) that
-serves /calib/cams, /calib/frame?cam=NAME (a JPEG), /calib/preview and /calib/save.
+serves /calib/cams, /calib/frame?cam=NAME (a JPEG), /calib/preview and /calib/save, and for
+Compare cameras /calib/check and /calib/above?cam=NAME (a JPEG; no cam: every camera joined up).
 """
 import atexit
 import json
@@ -41,7 +42,8 @@ def set_calibrator(c):
 
 def set_recordings(root, current=None, save="all"):
     """Let the Settings page show how well darts have been read (from the saved throws) and their
-    pictures: /rec/accuracy and /rec/pic?id=SESSION/THROW&cam=NAME&which=before|after.
+    pictures: /rec/accuracy, /rec/pic?id=SESSION/THROW&cam=NAME&which=before|after and
+    /rec/wires?id=...&cam=... (that camera's calibration, drawn over its picture).
     current: this session's folder (or None)."""
     _rec.update(root=root, current=current, save=save)
 
@@ -188,6 +190,9 @@ class _Handler(BaseHTTPRequestHandler):
             if got is None:
                 return self._send(404, "no picture", "text/plain")
             return self._send(200, got[0], got[1])
+        if u.path == "/rec/wires":
+            q = parse_qs(u.query)
+            return self._json(200, {"lines": recorder.wires(root, q.get("id", [""])[0], q.get("cam", [""])[0])})
         self._send(404, "not found", "text/plain")
 
     def _json(self, code, obj):
@@ -205,6 +210,13 @@ class _Handler(BaseHTTPRequestHandler):
             jpg = c.frame_jpeg(name)
             if jpg is None:
                 return self._send(503, "no picture from that camera", "text/plain")
+            return self._send(200, jpg, "image/jpeg")
+        if u.path == "/calib/check":
+            return self._json(200, c.check())
+        if u.path == "/calib/above":
+            jpg = c.above_jpeg(parse_qs(u.query).get("cam", [None])[0])
+            if jpg is None:
+                return self._send(404, "no picture", "text/plain")
             return self._send(200, jpg, "image/jpeg")
         self._send(404, "not found", "text/plain")
 
@@ -387,17 +399,27 @@ table.cr td.n{color:var(--text)} table.cr td.closed{color:var(--dim)}
 .accpics img{width:100%;display:block}
 .acctip{position:absolute;width:26px;height:26px;margin:-13px 0 0 -13px;border:3px solid var(--bad);border-radius:50%}
 /* the whole screen, no page scroll: only the list scrolls. Tall screens: picture above the list; wide: beside it */
-#acco{position:fixed;inset:0;z-index:5;background:var(--bg);display:flex;flex-direction:column;gap:10px;
+#acco,#cmpo{position:fixed;inset:0;z-index:5;background:var(--bg);display:flex;flex-direction:column;gap:10px;
 padding:max(12px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}
-#acco h2{margin:0;flex:1}
-#acco .small{color:var(--muted)}
+#acco h2,#cmpo h2{margin:0;flex:1}
+#acco .small,#cmpo .small{color:var(--muted)}
 .accbody{flex:1;min-height:0;display:flex;flex-direction:column;gap:10px}
-#accview{flex:none;display:flex;flex-direction:column;min-width:0}
-#acclist{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain}
+#accview,#cmpview{flex:none;display:flex;flex-direction:column;min-width:0}
+#acclist,#cmplist{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain}
 .accrow:first-child{margin-top:0}
 @media(min-aspect-ratio:1/1){.accbody{flex-direction:row-reverse}
-#accview{flex:1;min-height:0} #acclist{flex:0 0 clamp(230px,28%,340px)}
+#accview,#cmpview{flex:1;min-height:0} #acclist,#cmplist{flex:0 0 clamp(230px,28%,340px)}
 .accstage{flex:1;min-height:0;display:flex;align-items:flex-start;justify-content:center}}
+.accsvg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.dot{display:inline-block;width:14px;height:14px;border-radius:50%;flex:none;vertical-align:-1px}
+.tabs .dot{margin-right:7px}
+.above{display:block;margin:0 auto;width:min(100%,48vh);aspect-ratio:1/1}
+@media(min-aspect-ratio:1/1){.accstage .above{width:auto;height:100%;max-width:100%}}
+.above text{font:800 13px -apple-system,system-ui,sans-serif;fill:#fff;text-anchor:middle;dominant-baseline:central}
+.cmpc{background:var(--panel);border-radius:12px;padding:12px 14px;margin:0 0 8px;cursor:pointer}
+.cmpc.on{box-shadow:inset 4px 0 0 var(--accent)}
+.cmpc .row b{flex:1} .cmpc .mm{font-size:22px;font-weight:800}
+.cmpc button{margin-top:8px;width:100%;background:var(--card)}
 .scams{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;margin:10px 0}
 .scam{background:var(--panel);border-radius:14px;padding:10px;border:2px solid transparent}
 .scam.on{border-color:var(--good)}
@@ -433,6 +455,7 @@ font-weight:900;font-size:min(40vw,60vh);color:var(--accent);border:24px solid v
   <button id="setopen" class="calbtn hidden" onclick="act({type:'setup_open'})">Set up cameras</button>
   <div id="calwarn" class="warn hidden"></div>
   <button id="calopen" class="calbtn hidden" onclick="openCal()">Calibrate cameras</button>
+  <button id="cmpopen" class="calbtn hidden" onclick="openCmp()">Compare cameras</button>
   <div class="sub">Accuracy <span class="small">(from the darts saved while playing)</span></div>
   <div class="opt"><span>This game session</span><b id="accthis" style="color:var(--text)">-</b></div>
   <div class="opt"><span>All saved darts</span><b id="accall" style="color:var(--text)">-</b></div>
@@ -519,6 +542,10 @@ font-weight:900;font-size:min(40vw,60vh);color:var(--accent);border:24px solid v
   <div class="row"><h2>Darts it got wrong</h2><button onclick="closeAcc()">Close</button></div>
   <div class="small">Newest first. Tap one to see what each camera saw. Red ring: where that camera put the tip.</div>
   <div class="accbody"><div id="accview"></div><div id="acclist"></div></div></div>
+<div id="cmpo" class="hidden">
+  <div class="row"><h2>Compare cameras</h2><button onclick="loadCmp()">Refresh</button><button onclick="closeCmp()">Close</button></div>
+  <div class="small">Take the darts out first. White: the real board. Coloured: where each camera thinks the double and treble rings are.</div>
+  <div class="accbody"><div id="cmpview"></div><div id="cmplist"></div></div></div>
 <div id="logo" class="overlay hidden" onclick="if(event.target===this)toggleLog()"><div class="panel logp">
   <h2>Log</h2>
   <div class="hcard" id="hcard"></div>
@@ -567,7 +594,7 @@ function boardSVG(marks){const R=[6.35,15.9,99,107,162,170];let s='';
  return s}
 let setOpen=false;
 function openSettings(){setOpen=true;render();scrollTo(0,0);loadAcc()}
-let ACC=null, accSel=null, accCam='', accWhich='after';
+let ACC=null, accSel=null, accCam='', accWhich='after', accWires=true;
 async function loadAcc(){try{const r=await fetch('/rec/accuracy',{cache:'no-store'});if(!r.ok)throw 0;ACC=await r.json()}catch(e){ACC=null}renderAcc()}
 function accText(c,mode){if(!c||!c.saved)return 'nothing saved yet';
  const x=[];if(c.corrected)x.push(c.corrected+' corrected');if(c.entered)x.push(c.entered+' typed in');
@@ -594,12 +621,65 @@ function renderAccList(){const W=(ACC&&ACC.wrong)||[];
  const v=$('accview');if(accSel==null||!W[accSel]){v.innerHTML='';return}
  const w=W[accSel];if(!w.cams.length){v.innerHTML='<div class="small">No pictures kept for this one.</div>';return}
  const tip=w.tips[accCam];
- v.innerHTML=`<div class="tabs">${w.cams.map((c,j)=>`<button class="${c===accCam?'on':''}" onclick="accCam=ACC.wrong[accSel].cams[${j}];renderAccList()">${esc(c)}</button>`).join('')}
+ const bd=accWhich==='board';
+ v.innerHTML=`<div class="tabs">${w.cams.map((c,j)=>`<button class="${c===accCam&&!bd?'on':''}" onclick="accCam=ACC.wrong[accSel].cams[${j}];if(accWhich==='board')accWhich='after';renderAccList()">${camDot(c,w.cams)}${esc(c)}</button>`).join('')}
   <button class="${accWhich==='before'?'on':''}" onclick="accWhich='before';renderAccList()">Before</button>
-  <button class="${accWhich==='after'?'on':''}" onclick="accWhich='after';renderAccList()">After</button></div>
-  <div class="accstage"><div class="accpics"><img id="accimg" src="/rec/pic?id=${encodeURIComponent(w.id)}&cam=${encodeURIComponent(accCam)}&which=${accWhich}">
-  ${tip&&accWhich==='after'?'<div class="acctip" id="acctip"></div>':''}</div></div>`;
- const img=$('accimg');img.onload=()=>{accFit();const t=$('acctip');if(t&&tip){t.style.left=(100*tip[0]/img.naturalWidth)+'%';t.style.top=(100*tip[1]/img.naturalHeight)+'%'}}}
+  <button class="${accWhich==='after'?'on':''}" onclick="accWhich='after';renderAccList()">After</button>
+  <button class="${accWires&&accWhich!=='board'?'on':''}" onclick="accWires=accWhich==='board'||!accWires;if(accWhich==='board')accWhich='after';renderAccList()">Wires</button>
+  <button class="${accWhich==='board'?'on':''}" onclick="accWhich='board';renderAccList()">All on the board</button></div>
+  <div class="accstage">${bd?accBoard(w)+'</div>':`<div class="accpics"><img id="accimg" src="/rec/pic?id=${encodeURIComponent(w.id)}&cam=${encodeURIComponent(accCam)}&which=${accWhich}">
+  <svg class="accsvg" id="accwires"></svg>${tip&&accWhich==='after'?'<div class="acctip" id="acctip"></div>':''}</div></div>`}`;
+ if(bd)return;
+ const img=$('accimg');img.onload=()=>{accFit();if(accWires)drawWires(w,accCam,img);const t=$('acctip');if(t&&tip){t.style.left=(100*tip[0]/img.naturalWidth)+'%';t.style.top=(100*tip[1]/img.naturalHeight)+'%'}}}
+// one colour per camera, the same everywhere
+const CAMC=['#3ca0ff','#ffc800','#ff5ac8','#5ad25a','#ff8a3c','#b48cff'];
+function camCol(n,all){const m=/(\d+)$/.exec(n);return CAMC[(m?m[1]-1:Math.max(0,all.indexOf(n)))%CAMC.length]||CAMC[0]}
+function camDot(n,all){return `<i class="dot" style="background:${camCol(n,all)}"></i>`}
+async function drawWires(w,cam,img){try{const r=await fetch(`/rec/wires?id=${encodeURIComponent(w.id)}&cam=${encodeURIComponent(cam)}`);const j=await r.json();
+  const s=$('accwires');if(!s||$('accimg')!==img||!j.lines)return;const W=img.naturalWidth,H=img.naturalHeight,c=camCol(cam,w.cams);
+  s.setAttribute('viewBox',`0 0 ${W} ${H}`);
+  s.innerHTML=j.lines.map(l=>`<polyline points="${l.map(p=>p.join(',')).join(' ')}" fill="none" stroke="${c}" stroke-width="${W/500}"/>`).join('')}catch(e){}}
+// The board from above, in mm (y up on the board, down on the screen)
+const BR=[6.35,15.9,99,107,162,170],SEC=[20,1,18,4,13,6,10,15,2,17,3,19,7,16,8,11,14,9,12,5];
+function boardPt(r,deg){const t=deg*Math.PI/180;return [r*Math.cos(t),-r*Math.sin(t)]}
+function boardSvg(R,under,over,line){let s='';
+ for(const r of BR)s+=`<circle r="${r}" fill="none"/>`;
+ for(let i=0;i<20;i++){const a=boardPt(15.9,81-18*i),b=boardPt(170,81-18*i);s+=`<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}"/>`}
+ let n='';for(let i=0;i<20;i++){const p=boardPt(188,90-18*i);n+=`<text x="${p[0].toFixed(1)}" y="${p[1].toFixed(1)}" stroke="#000" stroke-width="3" paint-order="stroke">${SEC[i]}</text>`}
+ return `<svg class="above" viewBox="${-R} ${-R} ${2*R} ${2*R}"><circle r="${R}" fill="#0d0f10"/>${under}<g stroke="#fff" stroke-width="${line}">${s}</g>${over}${n}</svg>`}
+function accBoard(w){let o='';
+ for(const [c,[p,u]] of Object.entries(w.lines||{})){const k=camCol(c,w.cams),b=p[0]*u[0]+p[1]*u[1],q=Math.sqrt(Math.max(0,b*b-p[0]*p[0]-p[1]*p[1]+215*215));
+  const at=t=>[p[0]+u[0]*t,-(p[1]+u[1]*t)],a=at(-b-q),z=at(-b+q);
+  o+=`<line x1="${a[0]}" y1="${a[1]}" x2="${z[0]}" y2="${z[1]}" stroke="${k}" stroke-width="2"/>`}
+ if(w.pos)o+=`<circle cx="${w.pos[0]}" cy="${-w.pos[1]}" r="6" fill="none" stroke="#e63c3c" stroke-width="3"/>`;
+ return boardSvg(215,'',o,.8)}
+let CMP=null, cmpCam='', cmpPic=true, cmpN=0;
+function openCmp(){cmpCam='';$('cmpo').classList.remove('hidden');document.documentElement.style.overflow='hidden';loadCmp()}
+function closeCmp(){$('cmpo').classList.add('hidden');document.documentElement.style.overflow=''}
+async function loadCmp(){CMP=null;$('cmplist').innerHTML='<div class="small">Taking a picture from each camera...</div>';
+ try{const r=await fetch('/calib/check',{cache:'no-store'});if(!r.ok)throw 0;CMP=await r.json();cmpN=Date.now();renderCmp()}
+ catch(e){$('cmpview').innerHTML='';$('cmplist').innerHTML='<div class="warn">Couldn\'t get pictures from the cameras.</div>'}}
+function cmpPick(i){cmpCam=i<0?'':CMP.cameras[i].name;renderCmp()}
+function cmpFix(i){const n=CMP.cameras[i].name;closeCmp();openCal(n)}
+// A camera's rings: the real ones, moved by the gaps measured at each wire
+function ringSvg(c,k){let o='';
+ for(const [bed,ro,ri] of [['double',170,162],['treble',107,99]]){const P=c.points.filter(p=>p.bed===bed),by={};P.forEach(p=>by[p.wire]=p);
+  for(const p of P){const d=81-18*p.wire,a=boardPt(ri,d),b=boardPt(ro,d);
+   o+=`<line x1="${a[0]+p.dx}" y1="${a[1]-p.dy}" x2="${b[0]+p.dx}" y2="${b[1]-p.dy}"/>`;
+   const q=by[(p.wire+1)%20];if(!q)continue;
+   for(const r of [ro,ri]){const pts=[];for(let j=0;j<=9;j++){const f=j/9,e=boardPt(r,d-18*f);pts.push((e[0]+p.dx+(q.dx-p.dx)*f).toFixed(2)+','+(e[1]-p.dy-(q.dy-p.dy)*f).toFixed(2))}
+    o+=`<polyline points="${pts.join(' ')}"/>`}}}
+ return `<g fill="none" stroke="${k}" stroke-width="2" stroke-linecap="round">${o}</g>`}
+function cmpWord(c){return !c.calibrated?['not calibrated','bad']:!c.picture?['no picture','bad']:c.typical==null?["couldn't measure it",'warn']:
+ c.typical<2?['good','good']:c.typical<4?['a bit out','warn']:['far out','bad']}
+function renderCmp(){if(!CMP)return;const C=CMP.cameras,N=C.map(c=>c.name),show=C.filter(c=>!cmpCam||c.name===cmpCam),R=CMP.r;
+ const pic=cmpPic&&show.some(c=>c.calibrated&&c.picture)?`<image href="/calib/above?${cmpCam?'cam='+encodeURIComponent(cmpCam)+'&':''}t=${cmpN}" x="${-R}" y="${-R}" width="${2*R}" height="${2*R}" opacity=".6"/>`:'';
+ $('cmpview').innerHTML=`<div class="tabs"><button class="${cmpCam?'':'on'}" onclick="cmpPick(-1)">All</button>${C.map((c,i)=>`<button class="${c.name===cmpCam?'on':''}" onclick="cmpPick(${i})">${camDot(c.name,N)}${esc(c.name)}</button>`).join('')}
+  <button class="${cmpPic?'on':''}" onclick="cmpPic=!cmpPic;renderCmp()">Picture</button></div>
+  <div class="accstage">${boardSvg(R,pic,show.map(c=>ringSvg(c,camCol(c.name,N))).join(''),.8)}</div>`;
+ $('cmplist').innerHTML=C.map((c,i)=>{const [t,k]=cmpWord(c);return `<div class="cmpc${c.name===cmpCam?' on':''}" onclick="cmpPick(${i})"><div class="row">${camDot(c.name,N)}<b>${esc(c.name)}</b><span class="mm ${k}">${c.typical==null?'':c.typical.toFixed(1)+' mm'}</span></div>
+  <div class="${k}">${t}</div>${c.worst==null?'':`<div class="small">Worst ${c.worst.toFixed(1)} mm, at the ${c.worst_at[0]} / ${c.worst_at[1]} wire</div>`}
+  <button onclick="event.stopPropagation();cmpFix(${i})">Calibrate ${esc(c.name)}</button></div>`}).join('')}
 function closeSettings(){setOpen=false;render();scrollTo(0,0)}
 function needGo(){if(S.no_cameras&&S.can_setup)act({type:'setup_open'});else if(S.can_calibrate)openCal();else openSettings()}
 function render(){
@@ -614,7 +694,7 @@ function render(){
  $('needbtn').textContent=S.no_cameras&&S.can_setup?'Set up cameras':'Calibrate cameras';
  $('ver').textContent=S.version||'';$('updnote').textContent=S.update_note||'';renderHealth();$('rebootb').classList.toggle('hidden',!S.can_reboot);
  $('setopen').classList.toggle('hidden',!S.can_setup);$('camwarn').classList.toggle('hidden',!(S.can_setup&&S.no_cameras));$('setnote').textContent=S.setup_note||'';
- const unc=S.uncalibrated||[];$('calopen').classList.toggle('hidden',!S.can_calibrate);
+ const unc=S.uncalibrated||[];['calopen','cmpopen'].forEach(i=>$(i).classList.toggle('hidden',!S.can_calibrate));
  $('calwarn').classList.toggle('hidden',!unc.length);
  $('calwarn').textContent=unc.length?'Not calibrated yet: '+unc.join(', ')+' - games are locked until '+(unc.length>1?'they are':'it is'):'';
  if(menu){const M=S.menu;
@@ -709,21 +789,21 @@ let calOpen=false, CAL=null, calCam=null, calPts=[], calW=0, calH=0, calLines=nu
  drag=null, calNext=null, calSkip=new Set();
 const NUDGE=0.35;      // dragging moves a point slower than the finger, for fine adjustment
 function calStat(t,c){$('calstat').textContent=t||'';$('calstat').className='status '+(c||'')}
-function openCal(){calOpen=true;$('cal').classList.remove('hidden');
+function openCal(want){calOpen=true;$('cal').classList.remove('hidden');
  // no page zoom while calibrating: some browsers (Safari) report tap positions and element positions
  // in different units under CSS zoom, so the point landed away from where you tapped
  document.body.classList.add('nozoom');
  ['menu','play','settings'].forEach(id=>$(id).classList.add('hidden'));
  const only=S.screen==='calibrate';$('caldone').classList.toggle('hidden',only);
  $('calfoot').textContent=only?'When every camera is done, stop calibrate on the computer (Ctrl+C) and start play.':'';
- loadCal(false)}
+ loadCal(false,want)}
 function closeCal(){calOpen=false;drag=null;document.body.classList.remove('nozoom');$('cal').classList.add('hidden');render()}
-async function loadCal(keep){
+async function loadCal(keep,want){
  try{const r=await fetch('/calib/cams',{cache:'no-store'});if(!r.ok)throw 0;CAL=await r.json()}
  catch(e){calStat("Couldn't load the cameras from the computer",'bad');return}
  CAL.min=CAL.min||5;CAL.default=CAL.default||[0,1,2,3,4];
  const cams=CAL.cameras;if(!cams.length){calStat('No cameras','bad');return}
- if(!keep||!cams.some(c=>c.name===calCam)){const c=cams.find(c=>!c.saved)||cams[0];calCam=c.name;
+ if(!keep||!cams.some(c=>c.name===calCam)){const c=cams.find(c=>c.name===want)||cams.find(c=>!c.saved)||cams[0];calCam=c.name;
   if(!keep)return selectCam(cams.indexOf(c))}
  calTabs()}
 function calTabs(){$('caltabs').innerHTML=CAL.cameras.map((c,i)=>

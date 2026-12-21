@@ -10,7 +10,9 @@ import threading
 import time
 
 import cv2
+import numpy as np
 
+from .config import calib_path, load_calibration
 
 PNG_FAST = [cv2.IMWRITE_PNG_COMPRESSION, 1]     # bigger files, but several times quicker to write
 JPG_GOOD = [cv2.IMWRITE_JPEG_QUALITY, 95]       # ~0.25 MB a picture instead of ~1.6 MB; re-running
@@ -24,6 +26,7 @@ class Recorder:
 
     def __init__(self, root="recordings", calib_folder="calib", background=True, fmt="jpg", max_mb=2000):
         self.root = root
+        self.calib_folder = calib_folder
         self.fmt = "png" if str(fmt).lower() == "png" else "jpg"
         self.max_bytes = int(float(max_mb) * 1e6) if max_mb else 0
         self.dir = os.path.join(root, time.strftime("session_%Y%m%d_%H%M%S"))
@@ -42,6 +45,7 @@ class Recorder:
         os.makedirs(d, exist_ok=True)
         meta = {k: v for k, v in event.items() if k not in ("before_raw",)}
         meta["time"] = time.strftime("%H:%M:%S")
+        meta["calib"] = self._calib(after)
         with open(os.path.join(d, "meta.json"), "w") as f:
             json.dump(meta, f, indent=1, default=float)
         job = (d, dict(before), dict(after))       # the frames are copies: the game loop doesn't reuse them
@@ -54,6 +58,18 @@ class Recorder:
             self._write(*job)
         self.n += 1
         return d
+
+    def _calib(self, cams):
+        """The calibration in use for this throw (it can be redone in the middle of a session)."""
+        out = {}
+        for n in cams:
+            try:
+                c = load_calibration(n, self.calib_folder)
+            except (OSError, ValueError, KeyError):
+                c = None
+            if c:
+                out[n] = c["H"].tolist()
+        return out
 
     def flush(self, timeout=10.0):
         """Wait (up to timeout s) for the pictures still being written."""
@@ -253,7 +269,9 @@ def accuracy(root, current=None, limit=40):
                                for p in glob.glob(os.path.join(t, "*_after.*"))})
                 tips = {n: r.get("tip_px") for n, r in (m.get("cams") or {}).items()
                         if isinstance(r, dict) and r.get("ok")}
-                wrong.append({"id": f"{name}/{os.path.basename(t)}", "session": name, "time": m.get("time", ""),
+                lines = {n: r["line_mm"] for n, r in (m.get("cams") or {}).items()
+                         if isinstance(r, dict) and r.get("ok") and r.get("line_mm")}
+                wrong.append({"lines": lines, "pos": m.get("pos_mm"), "id": f"{name}/{os.path.basename(t)}", "session": name, "time": m.get("time", ""),
                               "read": m.get("label") or "?", "true": m.get("true_label"),
                               "source": m.get("label_source") or "unread", "cams": pics, "tips": tips})
     cur = os.path.basename(current) if current else None
@@ -262,15 +280,40 @@ def accuracy(root, current=None, limit=40):
             "wrong": wrong}
 
 
-def picture(root, throw_id, cam, which="after"):
-    """(bytes, content type) of one saved picture, or None. Names are checked, so a request can't
-    reach outside the recordings folder."""
+def _throw_dir(root, throw_id, cam):
+    """A saved throw's folder, or None. Names are checked, so a request can't reach outside the
+    recordings folder."""
     parts = str(throw_id).split("/")
-    if (len(parts) != 2 or not _SESSION.match(parts[0]) or not _THROW.match(parts[1])
-            or not _CAM.match(str(cam)) or which not in ("before", "after")):
+    if len(parts) != 2 or not _SESSION.match(parts[0]) or not _THROW.match(parts[1]) or not _CAM.match(str(cam)):
+        return None
+    return os.path.join(root, *parts)
+
+
+def wires(root, throw_id, cam):
+    """Where a camera's calibration put the board's wires when this dart was thrown, as lines in
+    its picture. None if that isn't known."""
+    from .calibrate import wire_lines
+    d = _throw_dir(root, throw_id, cam)
+    if d is None:
+        return None
+    try:
+        H = (_meta(d)[1].get("calib") or {}).get(cam)
+        if H is None:                       # saved by an older version: the one the session started with
+            if not os.path.exists(calib_path(cam, os.path.join(os.path.dirname(d), "calib"))):
+                return None
+            H = load_calibration(cam, os.path.join(os.path.dirname(d), "calib"))["H"]
+        return wire_lines(np.array(H, np.float64))
+    except (OSError, ValueError, KeyError):
+        return None
+
+
+def picture(root, throw_id, cam, which="after"):
+    """(bytes, content type) of one saved picture, or None."""
+    d = _throw_dir(root, throw_id, cam)
+    if d is None or which not in ("before", "after"):
         return None
     for ext, ctype in ((".jpg", "image/jpeg"), (".png", "image/png")):
-        p = os.path.join(root, parts[0], parts[1], f"{cam}_{which}{ext}")
+        p = os.path.join(d, f"{cam}_{which}{ext}")
         if os.path.isfile(p):
             with open(p, "rb") as f:
                 return f.read(), ctype

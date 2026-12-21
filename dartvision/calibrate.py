@@ -8,7 +8,7 @@ whole wire layout back over the live image so you can see it fits.
 import cv2
 import numpy as np
 
-from . import board
+from . import board, calcheck
 from .config import save_calibration, load_calibration
 
 WIN = "dartvision calibrate"
@@ -189,6 +189,7 @@ class WebCalibrator:
         self.order = [c.name for c in cams]
         self.folder = folder
         self.on_saved = on_saved
+        self._views = {}                          # camera: (picture, H) from the last check()
 
     def cameras(self):
         out = []
@@ -254,3 +255,30 @@ class WebCalibrator:
         if self.on_saved:
             self.on_saved(name)
         return {"ok": True, "err": round(err, 2)}
+
+    def check(self):
+        """Take a picture from every calibrated camera and measure how far out each calibration is
+        (see calcheck). The pictures are kept for above_jpeg()."""
+        out, views = [], {}
+        for n in self.order:
+            cal, f = load_calibration(n, self.folder), self.cams[n].read()
+            row = {"name": n, "calibrated": bool(cal), "picture": f is not None,
+                   "points": [], "typical": None, "worst": None, "worst_at": None}
+            if cal and f is not None:
+                H, size = cal["H"], cal.get("image_size")
+                if size and tuple(size) != (f.shape[1], f.shape[0]):       # calibrated at another resolution
+                    H = np.diag([f.shape[1] / size[0], f.shape[0] / size[1], 1.0]) @ H
+                views[n] = (f, H)
+                row.update(calcheck.measure(f, H))
+            out.append(row)
+        self._views = views
+        return {"cameras": out, "r": calcheck.TOP_R}
+
+    def above_jpeg(self, name=None, quality=85):
+        """The board from above, from the pictures check() took: one camera, or all of them joined up."""
+        views = self._views
+        use = list(views.values()) if name is None else [views[name]] if name in views else []
+        if not use:
+            return None
+        ok, buf = cv2.imencode(".jpg", calcheck.from_above(use), [cv2.IMWRITE_JPEG_QUALITY, quality])
+        return buf.tobytes() if ok else None
