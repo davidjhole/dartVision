@@ -179,6 +179,8 @@ class TurnWatcher:
         if done and not getattr(game, "_ended_on_limit", False):
             self._call(out, key, self._turn_event(game, game.player, game.turn, game.bust,
                                                   bool(game.leg_winner)))
+        if not game.leg_winner:
+            self.said.discard(("win", leg))   # a correction took the win back: call it again if re-won
         if game.leg_winner:
             self._once(out, ("win", leg), {"kind": "win", "player": game.leg_winner,
                                            "match": bool(game.match_winner),

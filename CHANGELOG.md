@@ -3,6 +3,8 @@
 Newest first. The update checker shows the section for the version you're updating to.
 
 ## Unreleased
+- **"Game shot" is called again after a correction.** If a misread dart gave a win and you corrected
+  it, the real winning dart afterwards was finished silently. Now the win is called again.
 - **Compare cameras** (Settings): all the cameras' pictures laid flat on one board, each camera's double and
   treble rings in its own colour over the real ones, with how far out each camera is in mm. Take the darts
   out first. **Adjust** lines a camera up right there: **Line it up for me** does it from the picture, or drag

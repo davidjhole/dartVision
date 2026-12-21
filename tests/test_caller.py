@@ -183,6 +183,26 @@ def test_corrected_or_undone_dart_called_again():
     assert said(w, g) == ["Treble twenty"]
 
 
+def test_win_called_again_after_a_correction_takes_it_back():
+    g, w = X01(["Dave", "Sam"], start=40), TurnWatcher()
+    w.observe(g)
+    throw(g, D20)                                  # misread as the winning double
+    assert said(w, g) == ["Game shot, and the match!"]
+    g.set_dart(0, *S20)                            # corrected: it was a single 20
+    assert said(w, g) == ["Twenty"]
+    throw(g, ("D10", 20))                          # the real winning dart
+    assert said(w, g) == ["Game shot, and the match!"]
+
+
+def test_win_called_after_a_misread_last_dart_is_corrected():
+    g, w = X01(["Dave", "Sam"], start=40), TurnWatcher()
+    w.observe(g)
+    throw(g, S20)
+    assert said(w, g) == ["Twenty"]
+    g.set_dart(0, *D20)
+    assert said(w, g) == ["Game shot, and the match!"]
+
+
 def test_cricket_calls_each_dart():
     g, w = Cricket(["Dave", "Sam"]), TurnWatcher()
     w.observe(g)
