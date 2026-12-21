@@ -3,6 +3,12 @@
 Newest first. The update checker shows the section for the version you're updating to.
 
 ## Unreleased
+- **Every dart is called out**, not just the turn's score: "Treble twenty", "Double sixteen", "Five",
+  "Bullseye", "Miss", then the total after the third dart. In every game (cricket and around the
+  clock too). A busting or winning dart is covered by "Bust" / "Game shot". A corrected dart is
+  called again. Change it with `voice: each_dart:` in `config.yaml`: `segment` (default), `points`
+  ("Sixty") or `off`. Each call now carries a fixed sound name (`dart_T20`, `score_140`, ...) so
+  recorded announcer clips can be added later.
 - **The Pi's health in the log.** Every 10 minutes, and straight away when something changes, a
   `health:` line gives the CPU temperature, whether the Pi is slowing itself down or getting too little
   power (`vcgencmd get_throttled` in plain words, e.g. `0x80000` = "since boot: hit the soft temperature

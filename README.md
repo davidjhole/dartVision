@@ -141,6 +141,13 @@ tap **Voice off** (on the start and game screens, and in Settings) so it says **
 browser allows sound). While a page has its voice on, the computer stays quiet so you don't hear it twice.
 Choose with `voice: output:` in `config.yaml`: `auto` (that), `computer`, `web` or `both`; `enabled: false` turns it off.
 
+Each dart is called as it lands too ("Treble twenty", "Double sixteen", "Five", "Bullseye", "Miss"),
+then the turn's score after the third. A dart that busts or wins isn't called on its own: "Bust" or
+"Game shot" says it. `voice: each_dart:` in `config.yaml` chooses `segment` (that), `points`
+("Sixty") or `off` (turn scores only). Every call also has a fixed sound name (`dart_T20`,
+`score_140`, `bust`, `require_40`, `game_shot_leg` ... see `sound_name` in `dartvision/caller.py`),
+ready for recorded announcer clips to be played in place of the computer voice later.
+
 A **180** flashes the screen and the web page. It can flash the light too, set in `lights:` in
 `config.yaml`:
 - **Pi + MOSFET** (dimmable): `type: gpio`, `pin: 18` (the Pi pin wired to the MOSFET's input),
