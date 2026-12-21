@@ -9,13 +9,13 @@ from dartvision.menu import Menu  # noqa: E402
 
 def test_defaults():
     m = Menu()
-    assert m.players == ["Player 1"] and m.mode_name == "501"
+    assert m.players == [] and m.mode_name == "501"
     assert m.opts() == [("Legs", "single leg"), ("Double out", "yes"), ("Double in", "no")]
 
 
 def test_players_from_the_command_line():
     assert Menu(["Dave", "James"]).players == ["Dave", "James"]
-    assert Menu(["Player 1", "Dave"]).players == ["Dave"]
+    assert Menu(["  ", "Dave"]).players == ["Dave"]
     assert len(Menu([str(i) for i in range(10)]).players) == 6
 
 
@@ -24,7 +24,7 @@ def test_start_preselects_a_mode():
     assert Menu(start="nonsense").mode_name == "501"
 
 
-def test_first_name_replaces_the_placeholder():
+def test_starts_with_no_players():
     m = Menu()
     assert m.add_player("  Dave  ")
     assert m.players == ["Dave"]

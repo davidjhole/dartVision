@@ -991,7 +991,7 @@ def main(argv=None):
     s.add_argument("--web", action="store_true", help="calibrate from a phone / PC browser instead of a window "
                    "(automatic on a Pi with no screen)")
     s.add_argument("--port", type=int, default=8080, help="web page port (with --web)")
-    s = sub.add_parser("play"); s.add_argument("players", nargs="*", default=["Player 1"])
+    s = sub.add_parser("play"); s.add_argument("players", nargs="*", default=[])
     s.add_argument("--start", type=int, default=501, help="pre-select 301 / 501 / 701 in the menu")
     s.add_argument("--headless", action="store_true", help="no window: play from the web page only (Pi with no screen)")
     s.add_argument("--port", type=int, default=8080, help="web scoreboard port")

@@ -6,14 +6,13 @@ from .games import MODES
 LEGS = [1, 2, 3, 4, 5, 7]
 MAX_PLAYERS = 6
 NAME_LEN = 14
-DEFAULT_PLAYER = "Player 1"
 
 
 class Menu:
     def __init__(self, players=(), start="501", modes=MODES):
         self.modes = modes
         self.names = [m[0] for m in modes]
-        self.players = [p for p in players if p != DEFAULT_PLAYER][:MAX_PLAYERS] or [DEFAULT_PLAYER]
+        self.players = [str(p).strip()[:NAME_LEN] for p in players if str(p).strip()][:MAX_PLAYERS]
         self.mode_i = self.names.index(str(start)) if str(start) in self.names else 0
         self.opt = {"legs": 1, "double_out": True, "double_in": False}
 
@@ -44,15 +43,13 @@ class Menu:
             self.opt["double_in"] = not self.opt["double_in"]
 
     def can_add(self):
-        return len(self.players) < MAX_PLAYERS or self.players == [DEFAULT_PLAYER]
+        return len(self.players) < MAX_PLAYERS
 
     def add_player(self, name):
-        """Add a player (the 'Player 1' placeholder makes way for the first real name). True if added."""
+        """Add a player. True if added."""
         name = str(name).strip()[:NAME_LEN]
         if not name or not self.can_add():
             return False
-        if self.players == [DEFAULT_PLAYER]:
-            self.players.clear()
         self.players.append(name)
         return True
 
