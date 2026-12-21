@@ -3,6 +3,12 @@
 Newest first. The update checker shows the section for the version you're updating to.
 
 ## Unreleased
+- **Every dart is called out**, not just the turn's score: "Treble twenty", "Double sixteen", "Five",
+  "Bullseye", "Miss", then the total after the third dart. In every game (cricket and around the
+  clock too). A busting or winning dart is covered by "Bust" / "Game shot". A corrected dart is
+  called again. Change it with `voice: each_dart:` in `config.yaml`: `segment` (default), `points`
+  ("Sixty") or `off`. Each call now carries a fixed sound name (`dart_T20`, `score_140`, ...) so
+  recorded announcer clips can be added later.
 - **Wiring guide and electronics box** ([hardware/WIRING.md](hardware/WIRING.md)): one 24 V brick runs the
   ring and the Pi 4; the Pi drives the MOSFET from GPIO18 and the cameras plug straight into it. New printed
   box (`ebox.stl`, `ebox_lid.stl`) that sits flat on the back of the board at 12 o'clock, with a honeycomb lid,
