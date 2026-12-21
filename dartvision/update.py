@@ -18,7 +18,7 @@ import threading
 import urllib.request
 import zipfile
 
-from . import __version__
+from . import __version__, version
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 KEEP = {"config.yaml", "calib", "recordings", ".venv", "venv", ".git"}
@@ -61,13 +61,29 @@ def _changelog_entry(repo, branch, version, timeout):
     return m.group(0).strip() if m else ""
 
 
-def check(repo, timeout=4, branch="main"):
+def _check_git(repo, branch, timeout, root):
+    """A git install: is there anything on GitHub's branch that isn't here? (`apply` pulls exactly that.)"""
+    cur = version.git(root, "rev-parse", "--abbrev-ref", "HEAD")
+    if cur != branch:
+        return {"error": f"on branch '{cur}', not '{branch}'"}
+    if version.git(root, "fetch", "--quiet", "origin", branch, timeout=timeout) is None:
+        return {"error": "couldn't reach GitHub"}
+    new = version.git(root, "log", "--first-parent", "--format=- %s", f"HEAD..origin/{branch}")
+    if new is None:
+        return {"error": "couldn't compare with GitHub"}
+    return {"latest": f"v{version.number(root, f'origin/{branch}')}", "newer": bool(new), "notes": new,
+            "url": f"https://github.com/{repo}", "zip": None}
+
+
+def check(repo, timeout=4, branch="main", root=ROOT):
     """Returns {'latest', 'newer', 'notes', 'url', 'zip'} or {'error': ...}.
 
-    Uses the latest GitHub release if there is one; otherwise the version number
+    A git install compares commits, so every push counts. Installed from a ZIP, it uses the latest GitHub release if there is one; otherwise the version number
     in the code on the main branch (so a plain push is enough to ship an update)."""
     if not repo or "/" not in repo:
         return {"error": "no GitHub repo set (update: repo: in config.yaml)"}
+    if os.path.isdir(os.path.join(root, ".git")) and shutil.which("git"):
+        return _check_git(repo, branch, max(timeout, 15), root)
     try:
         d = json.loads(_get(f"https://api.github.com/repos/{repo}/releases/latest", timeout))
         tag = d.get("tag_name", "")
@@ -87,10 +103,10 @@ def check(repo, timeout=4, branch="main"):
             "url": f"https://github.com/{repo}", "zip": f"https://github.com/{repo}/archive/refs/heads/{branch}.zip"}
 
 
-def check_in_background(repo, callback):
+def check_in_background(repo, callback, branch="main"):
     """Non-blocking startup check: callback(info) is called only if a newer version exists."""
     def run():
-        info = check(repo)
+        info = check(repo, branch=branch)
         if info.get("newer"):
             callback(info)
     threading.Thread(target=run, daemon=True).start()
