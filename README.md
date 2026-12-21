@@ -202,13 +202,17 @@ It's careful:
 Turn it off with `update: auto: false` in `config.yaml` (e.g. on the computer you change the code on).
 
 On start-up (`play`, `preview`, `calibrate`) dartvision quietly checks GitHub for a newer version
-(the latest release if there is one, otherwise the version number on the `main` branch).
+(git installs: anything new on `main`; ZIP installs: the latest release, or the version number on `main`).
 If there is one, the scoreboard says so and you're offered the update when you quit. Or any time:
 ```
 python -m dartvision update
 ```
 Installed with git → it does a `git pull`; installed from a ZIP → it downloads the new version.
 What changed is listed in `CHANGELOG.md`.
+
+The version (Settings, or `python -m dartvision version`) looks like `v0.1.56 (abc1234, 21 Dec 2026)`.
+The last number is how many changes have gone into `main`, so it goes up by itself with every merged
+pull request. The `0.1` part is in `dartvision/__init__.py`, for a big release.
 `config.yaml`, `calib/` and `recordings/` are never touched. Set `update: repo:` in `config.yaml`.
 
 ## How it works (v0.1)

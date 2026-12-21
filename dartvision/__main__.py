@@ -17,27 +17,11 @@ import time
 import cv2
 import numpy as np
 
-from . import board, logbuf
+from . import board, logbuf, version as ver
 from .config import load_config, save_config, load_calibration
 
 TILE_W, TILE_H = 640, 360
 UPDATE = {}   # filled in by the background update check
-
-
-def _version():
-    """'v0.1.1 (abc1234, 24 Nov)': the package version plus the git commit, which is what updates move."""
-    from . import __version__
-    v = f"v{__version__}"
-    try:
-        import subprocess
-        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        r = subprocess.run(["git", "-C", root, "log", "-1", "--date=format:%d %b %Y", "--format=%h, %ad"], capture_output=True,
-                           text=True, timeout=5)
-        if r.returncode == 0 and r.stdout.strip():
-            v += f" ({r.stdout.strip()})"
-    except (OSError, subprocess.SubprocessError):
-        pass
-    return v
 
 GREEN, YELLOW, RED, WHITE, GREY = (0, 220, 0), (0, 255, 255), (0, 0, 255), (255, 255, 255), (150, 150, 150)
 
@@ -624,7 +608,7 @@ def cmd_play(args):
     url = None
     camsetup, setup_scan, setup_note = None, False, ""
     want = None                     # "restart" / "exit": leave the loop (settings page buttons)
-    version = _version()
+    version = ver.full()
     if not args.no_web:
         from . import web
         url = web.start(args.port)
@@ -910,12 +894,12 @@ def offer_update(cfg):
 
 
 def cmd_update(args):
-    from . import update, __version__
+    from . import update
     cfg = load_config(args.config)
-    info = update.check(cfg["update"]["repo"])
+    info = update.check(cfg["update"]["repo"], branch=cfg["update"].get("branch", "main"))
     if info.get("error"):
         print("Couldn't check for updates:", info["error"]); return
-    print(f"Installed: v{__version__}   Latest: {info['latest']}")
+    print(f"Installed: v{ver.number()}   Latest: {info['latest']}")
     if not info["newer"]:
         print("You're up to date."); return
     if info.get("notes"):
@@ -1005,9 +989,8 @@ def main(argv=None):
     sub.add_parser("version")
     args = ap.parse_args(argv)
     logbuf.install()
-    from . import __version__
     if args.cmd == "version":
-        print(f"dartvision v{__version__}"); return
+        print(f"dartvision {ver.full()}"); return
     cfg = load_config(args.config)
     auto = args.cmd == "play" and cfg["update"].get("auto")
     if auto:
@@ -1032,7 +1015,7 @@ def main(argv=None):
         def found(info):
             UPDATE.update(info)
             print(f"** Update available: {info['latest']} - run  python -m dartvision update **")
-        check_in_background(cfg["update"]["repo"], found)
+        check_in_background(cfg["update"]["repo"], found, branch=cfg["update"].get("branch", "main"))
     run = {"setup": cmd_setup, "preview": cmd_preview, "calibrate": cmd_calibrate, "play": cmd_play,
            "label": cmd_label, "replay": cmd_replay, "update": cmd_update}[args.cmd]
     try:
