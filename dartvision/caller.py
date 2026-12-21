@@ -1,8 +1,13 @@
 """The darts caller: says the scores out loud, and flashes for a 180.
 
 TurnWatcher looks at the game after every change, from whatever caused it (a camera, a key, the
-phone), and returns what a caller would say: each finished turn's score ("One hundred and
-eighty!"), "Bust", "Game shot", and "Dave, you require 40" at the start of a turn on a finish.
+phone), and returns what a caller would say: each dart as it lands ("Treble twenty"), each
+finished turn's score ("One hundred and eighty!"), "Bust", "Game shot", and "Dave, you require
+40" at the start of a turn on a finish.
+
+Every call has a sound name as well as its words (sound_name(ev): "dart_T20", "score_140",
+"bust" ...). A set of recorded announcer clips can later be matched to those names and played
+instead of the computer voice, falling back to the words when there's no clip for a call.
 
 Speaker says it out loud on this computer (macOS `say`, Linux / Pi `espeak-ng` or `espeak`,
 Windows' built-in voice), one phrase at a time in the background. Through the Pi's HDMI the
@@ -37,9 +42,32 @@ def number_words(n):
     return str(n)
 
 
+def dart_words(label, style="segment"):
+    """One dart: 'T20' -> 'Treble twenty' (style segment) or 'Sixty' (style points)."""
+    if style == "points":
+        from .games import parse
+        num, mult = parse(label)
+        pts = num * mult
+        return "No score" if pts == 0 else number_words(pts)
+    if label == "DB":
+        return "Bullseye"
+    if label == "SB":
+        return "Outer bull"
+    if not label or label == "MISS":
+        return "Miss"
+    n = number_words(label[1:])
+    return {"T": "Treble ", "D": "Double ", "S": ""}[label[0]] + n
+
+
+def _cap(w):
+    return w[:1].upper() + w[1:]
+
+
 def phrase(ev):
     """The words for one caller event."""
     k = ev["kind"]
+    if k == "dart":
+        return _cap(dart_words(ev["label"], ev.get("style", "segment")))
     if k == "game_on":
         return f"{ev['player']} to throw first. Game on!"
     if k == "score":
@@ -48,8 +76,7 @@ def phrase(ev):
             return "One hundred and eighty!"
         if t == 0:
             return "No score"
-        w = number_words(t)
-        return w[0].upper() + w[1:]
+        return _cap(number_words(t))
     if k == "bust":
         return "Bust"
     if k == "require":
@@ -61,17 +88,45 @@ def phrase(ev):
     return ""
 
 
+def sound_name(ev):
+    """A short fixed name for each call, for matching recorded announcer clips to it later:
+    dart_T20 / dart_DB / dart_MISS (or points_60 in points style), score_140, no_score, bust,
+    require_40, game_on, game_shot_leg, game_shot_match, win_leg, win_match."""
+    k = ev["kind"]
+    if k == "dart":
+        if ev.get("style") == "points":
+            from .games import parse
+            num, mult = parse(ev["label"])
+            return f"points_{num * mult}"
+        return f"dart_{ev['label'] or 'MISS'}"
+    if k == "score":
+        return "no_score" if ev["total"] == 0 else f"score_{ev['total']}"
+    if k == "require":
+        return f"require_{ev['left']}"
+    if k == "win":
+        if ev.get("x01"):
+            return "game_shot_match" if ev["match"] else "game_shot_leg"
+        return "win_match" if ev["match"] else "win_leg"
+    return k                     # game_on, bust
+
+
 class TurnWatcher:
     """Turns game changes into caller events. Call observe(game) whenever something may have
     changed (cheap: once per frame is fine). Each thing is said once; a dart corrected after
-    the call gets the new score called."""
+    the call gets the new score called.
 
-    def __init__(self):
+    each_dart: "segment" calls every dart as it lands ("Treble twenty"), "points" calls its
+    score ("Sixty"), "off" only calls the turn totals. A dart that busts or wins isn't called
+    on its own: "Bust" / "Game shot" covers it."""
+
+    def __init__(self, each_dart="segment"):
         self.game = None
+        self.each_dart = str(each_dart or "off").lower()
 
     def _reset(self, game):
         self.game = game
         self.called = {}         # turn key -> what was called for it
+        self.dart_called = {}    # (turn key, dart index) -> the label called for it
         self.said = set()        # one-off keys: game on, require, win
         self.seen_hist = 0
         self.leg = -1
@@ -118,6 +173,8 @@ class TurnWatcher:
             self.seen_hist += 1
 
         key = (leg, len(game.history))
+        if self.each_dart in ("segment", "points") and not getattr(game, "_ended_on_limit", False):
+            self._dart_calls(out, game, key)
         done = len(game.turn) == 3 or game.bust or game.leg_winner
         if done and not getattr(game, "_ended_on_limit", False):
             self._call(out, key, self._turn_event(game, game.player, game.turn, game.bust,
@@ -132,6 +189,22 @@ class TurnWatcher:
                 self._once(out, ("require", key), {"kind": "require", "player": game.player,
                                                    "left": st["left"]})
         return out
+
+    def _dart_calls(self, out, game, key):
+        for i, (label, _pts) in enumerate(game.turn):
+            last = i == len(game.turn) - 1
+            if last and (game.bust or game.leg_winner):
+                continue         # "Bust" / "Game shot" says it
+            self._call_dart(out, key + (i,), {"kind": "dart", "player": game.player, "label": label,
+                                              "n": i + 1, "style": self.each_dart})
+        for i in range(len(game.turn), 3):        # undone darts: call them again if re-thrown
+            self.dart_called.pop(key + (i,), None)
+
+    def _call_dart(self, out, key, ev):
+        if self.dart_called.get(key) == ev["label"]:
+            return
+        self.dart_called[key] = ev["label"]
+        out.append(ev)
 
     def _once(self, out, key, ev):
         if key not in self.said:

@@ -3,7 +3,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-from dartvision.caller import TurnWatcher, Speaker, number_words, phrase, find_engine  # noqa: E402
+from dartvision.caller import TurnWatcher, Speaker, number_words, phrase, find_engine, sound_name, dart_words  # noqa: E402
 from dartvision.games import X01, Cricket, CountUp  # noqa: E402
 from dartvision.lights import Lights  # noqa: E402
 
@@ -29,7 +29,7 @@ def test_number_words():
 
 
 def test_game_on_then_score_after_third_dart():
-    g, w = X01(["Dave", "Sam"]), TurnWatcher()
+    g, w = X01(["Dave", "Sam"]), TurnWatcher("off")
     assert said(w, g) == ["Dave to throw first. Game on!"]
     throw(g, T20, T20)
     assert said(w, g) == []                        # nothing until the turn is done
@@ -43,7 +43,7 @@ def test_game_on_then_score_after_third_dart():
 
 
 def test_low_scores_no_score_and_no_flash():
-    g, w = X01(["Dave"]), TurnWatcher()
+    g, w = X01(["Dave"]), TurnWatcher("off")
     w.observe(g)
     throw(g, ("MISS", 0), ("MISS", 0), ("MISS", 0))
     evs = w.observe(g)
@@ -54,7 +54,7 @@ def test_low_scores_no_score_and_no_flash():
 
 
 def test_darts_pulled_early_still_called():
-    g, w = X01(["Dave", "Sam"]), TurnWatcher()
+    g, w = X01(["Dave", "Sam"]), TurnWatcher("off")
     w.observe(g)
     throw(g, T20, T20)
     g.next_player()                                # only two darts thrown
@@ -62,7 +62,7 @@ def test_darts_pulled_early_still_called():
 
 
 def test_corrected_third_dart_is_called_again():
-    g, w = X01(["Dave"]), TurnWatcher()
+    g, w = X01(["Dave"]), TurnWatcher("off")
     w.observe(g)
     throw(g, T20, T20, S20)
     assert said(w, g) == ["One hundred and forty"]
@@ -72,7 +72,7 @@ def test_corrected_third_dart_is_called_again():
 
 
 def test_require_bust_and_game_shot():
-    g, w = X01(["Dave", "Sam"], start=101), TurnWatcher()
+    g, w = X01(["Dave", "Sam"], start=101), TurnWatcher("off")
     w.observe(g)
     throw(g, T20, S1)                              # 40 left
     g.next_player()
@@ -86,7 +86,7 @@ def test_require_bust_and_game_shot():
 
 
 def test_game_shot_for_the_leg_then_next_leg():
-    g, w = X01(["Dave", "Sam"], start=40, legs_to_win=2), TurnWatcher()
+    g, w = X01(["Dave", "Sam"], start=40, legs_to_win=2), TurnWatcher("off")
     assert said(w, g) == ["Dave to throw first. Game on!", "Dave, you require forty"]
     throw(g, D20)
     assert said(w, g) == ["Game shot, and the leg!"]
@@ -95,14 +95,14 @@ def test_game_shot_for_the_leg_then_next_leg():
 
 
 def test_cricket_calls_only_the_win():
-    g, w = Cricket(["Dave", "Sam"]), TurnWatcher()
+    g, w = Cricket(["Dave", "Sam"]), TurnWatcher("off")
     w.observe(g)
     throw(g, T20, T20, T20)
     assert said(w, g) == []
 
 
 def test_count_up_last_round_called_then_winner():
-    g, w = CountUp(["Dave"]), TurnWatcher()
+    g, w = CountUp(["Dave"]), TurnWatcher("off")
     w.observe(g)
     for r in range(CountUp.ROUNDS):
         throw(g, T20, T20, T20)
@@ -112,11 +112,93 @@ def test_count_up_last_round_called_then_winner():
 
 
 def test_new_game_starts_fresh():
-    w = TurnWatcher()
+    w = TurnWatcher("off")
     g = X01(["Dave"])
     w.observe(g)
     assert w.observe(None) == []
     assert said(w, X01(["Sam"])) == ["Sam to throw first. Game on!"]
+
+
+# ------------------------------------------------------------------- each dart
+def test_dart_words():
+    assert dart_words("T20") == "Treble twenty"
+    assert dart_words("D16") == "Double sixteen"
+    assert dart_words("S5") == "five"
+    assert dart_words("SB") == "Outer bull" and dart_words("DB") == "Bullseye"
+    assert dart_words("MISS") == "Miss"
+    assert dart_words("T19", "points") == "fifty seven"
+    assert dart_words("MISS", "points") == "No score"
+
+
+def test_each_dart_called_then_the_total():
+    g, w = X01(["Dave", "Sam"]), TurnWatcher()
+    assert said(w, g) == ["Dave to throw first. Game on!"]
+    throw(g, T20)
+    assert said(w, g) == ["Treble twenty"]
+    assert said(w, g) == []                        # once
+    throw(g, S20)
+    assert said(w, g) == ["Twenty"]
+    throw(g, ("S1", 1))
+    assert said(w, g) == ["One", "Eighty one"]     # third dart, then the turn's score
+    g.next_player()
+    assert said(w, g) == []
+
+
+def test_each_dart_in_points_style():
+    g, w = X01(["Dave"]), TurnWatcher("points")
+    w.observe(g)
+    throw(g, T20)
+    assert said(w, g) == ["Sixty"]
+    throw(g, ("MISS", 0))
+    assert said(w, g) == ["No score"]
+
+
+def test_busting_or_winning_dart_not_called_on_its_own():
+    g, w = X01(["Dave", "Sam"], start=101), TurnWatcher()
+    w.observe(g)
+    throw(g, T20)
+    assert said(w, g) == ["Treble twenty"]
+    throw(g, T20)                                  # 41 - 60: bust
+    assert said(w, g) == ["Bust"]
+    g.next_player()
+    said(w, g)
+    g.next_player()                                # back to Dave on 101
+    said(w, g)
+    throw(g, T20, ("S1", 1))
+    assert said(w, g) == ["Treble twenty", "One"]
+    throw(g, D20)
+    assert said(w, g) == ["Game shot, and the match!"]
+
+
+def test_corrected_or_undone_dart_called_again():
+    g, w = X01(["Dave"]), TurnWatcher()
+    w.observe(g)
+    throw(g, S20)
+    assert said(w, g) == ["Twenty"]
+    g.set_dart(0, *T20)                            # a correction from the phone
+    assert said(w, g) == ["Treble twenty"]
+    g.undo()
+    assert said(w, g) == []
+    throw(g, T20)                                  # thrown again: called again
+    assert said(w, g) == ["Treble twenty"]
+
+
+def test_cricket_calls_each_dart():
+    g, w = Cricket(["Dave", "Sam"]), TurnWatcher()
+    w.observe(g)
+    throw(g, T20)
+    assert said(w, g) == ["Treble twenty"]
+
+
+def test_sound_names_for_recorded_clips():
+    g, w = X01(["Dave"], start=101), TurnWatcher()
+    names = [sound_name(e) for e in w.observe(g)]
+    throw(g, T20, ("MISS", 0), ("S1", 1))
+    names += [sound_name(e) for e in w.observe(g)]
+    assert names == ["game_on", "require_101", "dart_T20", "dart_MISS", "dart_S1", "score_61"]
+    assert sound_name({"kind": "dart", "label": "T20", "style": "points"}) == "points_60"
+    assert sound_name({"kind": "score", "total": 0}) == "no_score"
+    assert sound_name({"kind": "win", "x01": True, "match": False}) == "game_shot_leg"
 
 
 # ------------------------------------------------------------------- speaking

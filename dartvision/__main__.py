@@ -244,7 +244,7 @@ def cmd_play(args):
     from .recorder import Recorder, set_label, accept_if_unlabelled
     from .board import parse_score
     from . import ui
-    from .caller import TurnWatcher, Speaker, phrase
+    from .caller import TurnWatcher, Speaker, phrase, sound_name
     from .lights import Lights
     cfg = load_config(args.config)
     cams = open_cameras(cfg, config_path=args.config, allow_none=not args.no_web)
@@ -305,7 +305,7 @@ def cmd_play(args):
 
     # ---- caller (voice) and 180 flash
     vcfg = cfg["voice"]
-    watcher = TurnWatcher()
+    watcher = TurnWatcher(vcfg.get("each_dart", "segment"))
     speaker = Speaker(vcfg["engine"] if vcfg["enabled"] else "off", warm=vcfg.get("warm", True))
     vout = str(vcfg.get("output", "auto")).lower()
     if vcfg["enabled"] and vout in ("auto", "computer", "both") and not speaker.available:
@@ -315,15 +315,16 @@ def cmd_play(args):
     lights = Lights(cfg["lights"])
     calls, call_n, flash_at = [], 0, 0.0
 
-    def announce(text, flash=False):
-        """Say one call (computer and / or phone page) and flash the screen, page and light for a 180."""
+    def announce(text, flash=False, sound=""):
+        """Say one call (computer and / or phone page) and flash the screen, page and light for a 180.
+        sound: the call's fixed name (caller.sound_name), for recorded announcer clips later."""
         nonlocal call_n, flash_at
         if flash:
             flash_at = time.time()
             lights.flash()
         call_n += 1
-        calls.append({"n": call_n, "text": text, "flash": bool(flash)})
-        del calls[:-5]
+        calls.append({"n": call_n, "text": text, "flash": bool(flash), "sound": sound})
+        del calls[:-8]
         here = bool(text) and (vout in ("computer", "both") or (vout == "auto" and not (url and web.voice_listening())))
         if here:
             speaker.say(text)
@@ -343,7 +344,7 @@ def cmd_play(args):
                 text = ""
             else:
                 text = phrase(ev)
-            announce(text, ev.get("flash"))
+            announce(text, ev.get("flash"), sound_name(ev))
 
     def test_flash():
         """The 'Test 180 flash' button: the whole 180 celebration, without throwing one."""
@@ -351,7 +352,7 @@ def cmd_play(args):
             print("testing the 180 flash (light, screen and phone)")
         else:
             print("testing the 180 flash - no light set up (lights: in config.yaml), so screen and phone only")
-        announce("One hundred and eighty!" if vcfg["enabled"] else "", True)
+        announce("One hundred and eighty!" if vcfg["enabled"] else "", True, "score_180")
 
     def log_result(kind, extra=None):
         try:
@@ -990,7 +991,7 @@ def main(argv=None):
     s.add_argument("--web", action="store_true", help="calibrate from a phone / PC browser instead of a window "
                    "(automatic on a Pi with no screen)")
     s.add_argument("--port", type=int, default=8080, help="web page port (with --web)")
-    s = sub.add_parser("play"); s.add_argument("players", nargs="*", default=["Player 1"])
+    s = sub.add_parser("play"); s.add_argument("players", nargs="*", default=[])
     s.add_argument("--start", type=int, default=501, help="pre-select 301 / 501 / 701 in the menu")
     s.add_argument("--headless", action="store_true", help="no window: play from the web page only (Pi with no screen)")
     s.add_argument("--port", type=int, default=8080, help="web scoreboard port")

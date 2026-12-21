@@ -39,6 +39,7 @@ DEFAULT = {
         # voice switched on (then only there); computer | web | both
         "output": "auto",
         "engine": "auto",          # auto | say (Mac) | espeak (Linux / Pi) | sapi (Windows) | off
+        "each_dart": "segment",    # call each dart as it lands: segment ("Treble twenty") | points ("Sixty") | off
         "require": True,           # "you require 40" at the start of a turn on a finish
         "warm": True,              # espeak: keep it running between calls (quicker); false = start it each time
     },

@@ -10,10 +10,18 @@ Newest first. The update checker shows the section for the version you're updati
   darts left it suggests the set-up shot that leaves a good double, e.g. one dart on 57 shows
   "S17 leaves 40", and a bogey number like 169 shows "T20 T20 S9 leaves 40". Straight-out games get
   straight-out finishes (60 is T20), and nothing is suggested before you've doubled in.
+- **Every dart is called out**, not just the turn's score: "Treble twenty", "Double sixteen", "Five",
+  "Bullseye", "Miss", then the total after the third dart. In every game (cricket and around the
+  clock too). A busting or winning dart is covered by "Bust" / "Game shot". A corrected dart is
+  called again. Change it with `voice: each_dart:` in `config.yaml`: `segment` (default), `points`
+  ("Sixty") or `off`. Each call now carries a fixed sound name (`dart_T20`, `score_140`, ...) so
+  recorded announcer clips can be added later.
 - **Wiring guide and electronics box** ([hardware/WIRING.md](hardware/WIRING.md)): one 24 V brick runs the
   ring and the Pi 4; the Pi drives the MOSFET from GPIO18 and the cameras plug straight into it. New printed
   box (`ebox.stl`, `ebox_lid.stl`) that sits flat on the back of the board at 12 o'clock, with a honeycomb lid,
   push-fit mounts, the Pi's USB ports out through the side wall and a strain-relieved 24 V pigtail.
+- **No more "Player 1" on the start screen.** A new game starts with no players; the list says
+  "No players yet" and the Start button reads "Add a player to start" until you add one.
 - **The Pi's health in the log.** Every 10 minutes, and straight away when something changes, a
   `health:` line gives the CPU temperature, whether the Pi is slowing itself down or getting too little
   power (`vcgencmd get_throttled` in plain words, e.g. `0x80000` = "since boot: hit the soft temperature
