@@ -34,7 +34,7 @@ pigtail comes in through the notch in the bottom wall, between the two wrap post
 | MOSFET board (non-isolated) | terminals **+**, **LOAD**, **−** and **PWM**, **GND** |
 | 5.5 × 2.1 mm **female** socket pigtail | from the YIXISI pack; the brick plugs into it outside the box |
 | USB-C power lead (USB-C plug to 2 bare wires) | cut it to **15–20 cm**: shorter means less voltage drop |
-| Wago 221 lever connectors | 1 × 5-way (221-415) for 24 V +, 1 × 3-way (221-413) for 24 V −, 2 × 2-way (221-412) for the 5 V side |
+| Wago 221 lever connectors (optional) | 1 × 5-way (221-415) for 24 V +, 1 × 3-way (221-413) for 24 V −, 2 × 2-way (221-412) for the 5 V side. Or skip them and join at the MOSFET's screw terminals (step 4) |
 | 2 jumper wires, female one end | MOSFET PWM + GND to the Pi's pins. Bare-ended if the MOSFET has the green screw terminal |
 | Red + black wire, 20–22 AWG, ~50 cm each | the 24 V links between the Wagos, the MOSFET and the converter |
 | Optional: inline fuse holder + 3 A fuse | on the 24 V + right after the pigtail |
@@ -70,6 +70,11 @@ converter.
 ## 3. Fit the parts
 
 1. **USB-C lead into the Pi first:** its plug points down under the Pi, so fit it before the Pi goes in.
+   There's only about **27 mm** between the edge of the Pi and the bottom wall. A straight plug that
+   needs more (about 40 mm before the cable can bend) won't fit: use a **90° USB-C adapter** pointing
+   right (as you look from behind), so the lead runs along under the Pi, or cut a notch in the bottom
+   wall under the plug so it can poke out a little. Check it clears the hub: the top of the hub is only
+   ~4 mm below the box.
 2. **Pi:** with its heatsink and fan on, lower it in from the open side with the **USB ports going
    through the right wall** as you look in from behind (GPIO pins along the top), and drop its 4 corner
    holes over the pins. It just sits there until the lid presses it down. The micro-SD card is at the
@@ -114,6 +119,23 @@ close the lever. Tug each wire to check it.
 | 16 | USB-C lead | Pi USB-C: **leave it unplugged until step 7** | |
 
 That leaves one spare slot on the 24 V + Wago.
+
+### No Wagos? Use the MOSFET's screw terminals
+
+The MOSFET board's big **+** and **−** screw terminals can be the joining points instead (everything
+together draws only ~1.3 A):
+
+| MOSFET terminal | Wires in it |
+|---|---|
+| **+** | pigtail red, converter IN red, LED ring red (3 wires) |
+| **−** | pigtail black, converter IN black |
+| **LOAD** | LED ring black |
+| **PWM**, **GND** | jumpers to Pi pins 12 and 14 |
+
+Twist the bare ends that share a terminal together before you put them in, tighten well and tug each
+one. If 3 won't fit in **+**, solder the converter's red to the pigtail red first (heatshrink) and put
+that pair in. Without the 2-way Wagos, solder the converter's OUT yellow to the USB-C lead's red and OUT
+black to its black, and heatshrink both (twisted + heatshrink works, but solder is better for the Pi).
 
 - **The converter has two black wires** (in and out). Tape a label on each before you start. Inside the
   converter they're the same ground, but keep them where the table says.
@@ -177,6 +199,8 @@ which can show as dark bands in the camera pictures; full brightness has no flic
 | Pi reboots or the log says "too little power" | the USB-C lead: shorter, or 20 AWG; check the 5 V reads 5.0 V or more |
 | A camera shows NO PICTURE | reseat its USB plug; then **Set up cameras** again |
 | Fan doesn't spin | red on pin **4**, black on pin **6** (both in the edge row) |
+| Router lists the Pi but SSH and the page don't answer | look at the Pi's LEDs: red solid and green flickering = booted, give it a minute; no green = SD card (reseat it); red off/blinking = 5 V problem. A power-off reboot often clears a first hang |
+| Pi is running but the ring stays off | `config.yaml` still has the old light setup: set `lights: type: gpio`, `pin: 18`, remove any `on_url`/`off_url`, then `systemctl --user restart dartvision` |
 | Lid won't close over the Pi | the heatsink + fan is taller than 21 mm above the underside of the Pi's board: raise `eb_pi_tall` in the .scad (it's 21) and print again |
 
 ## Power budget
