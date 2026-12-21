@@ -88,12 +88,26 @@ def _sightline(tip, H_inv, step=30.0):
     return a[0].tolist(), (u / nu).tolist()
 
 
+def _on_number_ring(pts, H_inv):
+    """True if everything that changed lies flat outside the double, where the wire number ring is.
+    A dart that hits it can shift the numbers. A dart stands up from the board, so in the picture
+    it reaches well past that strip."""
+    h = np.asarray(H_inv, np.float64)
+    w = h[2, 0] * pts[:, 0] + h[2, 1] * pts[:, 1] + h[2, 2]
+    x = h[0, 0] * pts[:, 0] + h[0, 1] * pts[:, 1] + h[0, 2]
+    y = h[1, 0] * pts[:, 0] + h[1, 1] * pts[:, 1] + h[1, 2]
+    r = np.hypot(x, y) / np.maximum(np.abs(w), 1e-12)
+    return float(((r > board.R_DOUBLE_OUT) & (r < board.R_BOARD + 15)).mean()) > 0.95
+
+
 def find_dart_tip(before, after, H_inv, board_roi, det, up=(0.0, -1.0), on_board=None):
     # numpy on macOS (Accelerate) prints harmless "invalid value in matmul" warnings here
     with np.errstate(all="ignore"):
         r = _find_dart_tip(before, after, H_inv, board_roi, det, up, on_board)
     if r.get("ok") and not np.all(np.isfinite(r["tip_mm"])):
         return {"ok": False, "reason": "bad fit"}
+    if r.get("line_mm") and not np.all(np.isfinite(r["line_mm"])):
+        r.pop("line_mm")
     return r
 
 
@@ -109,6 +123,8 @@ def _find_dart_tip(before, after, H_inv, board_roi, det, up=(0.0, -1.0), on_boar
     Returns the tip (image + board mm) and the camera's sight line through it on the
     board plane (see _sightline). before/after: prep()'d frames. H_inv: image->board
     homography. up: image direction pointing away from the board (towards the flights).
+    Something long that isn't clearly a dart on the board comes back as not ok but with its
+    line_mm: enough for fuse_misses() when other cameras point to the same place.
     """
     thr = det["diff_threshold"]
     m = change_mask(before, after, thr, board_roi)
@@ -140,6 +156,8 @@ def _find_dart_tip(before, after, H_inv, board_roi, det, up=(0.0, -1.0), on_boar
         pts = np.stack([xs, ys], 1).astype(np.float32)
         d, c = _fit_axis(pts, up)
     area = len(pts)
+    if _on_number_ring(pts, H_inv):
+        return {"ok": False, "reason": "the number ring moved", "area": area}
     nrm = np.array([-d[1], d[0]])
     proj = (pts - c) @ d
     lower = pts[proj > np.percentile(proj, 40)]               # barrel half: flights are wide
@@ -171,10 +189,13 @@ def _find_dart_tip(before, after, H_inv, board_roi, det, up=(0.0, -1.0), on_boar
     if on_board is None or on_board.shape[:2] != diff.shape[:2]:
         on_board = tip_zone(diff.shape[:2], np.linalg.inv(H_inv))
     ti = (int(round(tip[1])), int(round(tip[0])))
+    unsure = {"ok": False, "tip_px": tip.tolist(), "area": area}
+    if length >= 40 and elong >= 1.5 and -60 <= tip[0] < w + 60:
+        unsure["line_mm"] = _sightline(tip, H_inv)
     if not (0 <= ti[0] < h and 0 <= ti[1] < w) or not on_board[ti]:
-        return {"ok": False, "reason": "tip not on the board", "tip_px": tip.tolist(), "area": area}
+        return {**unsure, "reason": "tip not on the board"}
     if length < 40 or elong < 2.0:
-        return {"ok": False, "reason": f"not dart-shaped (len {length:.0f}px)", "tip_px": tip.tolist(), "area": area}
+        return {**unsure, "reason": f"not dart-shaped (len {length:.0f}px)"}
     tip_mm = board.image_to_board([tip], H_inv)[0]
     return {"ok": True, "tip_px": tip.tolist(), "tip_mm": tip_mm.tolist(), "line_mm": _sightline(tip, H_inv),
             "area": area, "elongation": elong, "axis": d.tolist()}
@@ -245,6 +266,38 @@ def fuse_darts(results, tol_mm=12.0, line_tol_mm=6.0):
     if t:
         return t[0], t[1], t[2], "tips"
     return None
+
+
+def _off_line(x, line):
+    return abs(float(np.dot(np.asarray(x) - line[0], [-line[1][1], line[1][0]])))
+
+
+def fuse_misses(per_cam, found=None, line_tol_mm=6.0):
+    """A dart outside the double, from every camera's line, including the ones that weren't sure
+    (out there the tip can be off the edge of a picture, or only part of the dart is in view).
+
+    Only trusted when at least 3 cameras point to the same place, that's more than agree on what
+    fuse_darts() found, and it's clearly outside the double: it can only ever turn a reading into
+    a miss. Returns (x, y, cameras_used, names) or None."""
+    lines = {n: tuple(map(np.asarray, r["line_mm"])) for n, r in per_cam.items() if r.get("line_mm")}
+    need = max(3, (found[2] if found and found[3] == "lines" else 0) + 1)
+    best = None
+    names = list(lines)
+    for i in range(len(names)):
+        for j in range(i + 1, len(names)):
+            x = _intersect(lines[names[i]], lines[names[j]])
+            if x is None:
+                continue
+            agree = [n for n in names if _off_line(x, lines[n]) < line_tol_mm]
+            score = (len(agree), -sum(_off_line(x, lines[n]) for n in agree))
+            if len(agree) >= need and (best is None or score > best[0]):
+                best = (score, agree)
+    if best is None:
+        return None
+    c = _ls_point([lines[n] for n in best[1]])
+    if c is None or not board.R_DOUBLE_OUT + 5 < np.hypot(*c) < board.R_BOARD + 40:
+        return None
+    return float(c[0]), float(c[1]), len(best[1]), best[1]
 
 
 class ThrowTracker:
@@ -408,6 +461,18 @@ class ThrowTracker:
         masks = {n: np.flatnonzero(m_ref[n]) for n in changed}    # where this dart changed the picture
         self.reference = dict(g)
         good = [r for r in per_cam.values() if r.get("ok")]
+        f = fuse_darts(good, self.det["fuse_tolerance_mm"])
+        miss = fuse_misses(per_cam, f)
+        if miss:
+            for n, r in per_cam.items():
+                was, r["ok"] = r["ok"], n in miss[3]     # the cameras this reading came from
+                if r["ok"]:
+                    r.pop("reason", None)
+                    r.setdefault("tip_mm", list(miss[:2]))
+                elif was:
+                    r["reason"] = "the other cameras agree on somewhere else"
+            f = (*miss[:3], "lines")
+            good = [r for r in per_cam.values() if r["ok"]]
         if not good:
             big = any(r.get("reason", "").startswith("blob too big") for r in per_cam.values())
             if big and all(vs_empty[n] < 3 * self.det["min_dart_px"] for n in g):
@@ -423,7 +488,6 @@ class ThrowTracker:
         # a dart-shaped thing landed: remember where, so pulling it out is noticed
         self.darts_on_board += 1
         self.dart_masks.append(masks)
-        f = fuse_darts(good, self.det["fuse_tolerance_mm"])
         if f is None or f[2] < 2:
             # one camera alone can't place a dart reliably (it only knows the direction)
             return {"type": "UNKNOWN", "cams": per_cam, "_cam_s": cam_s}

@@ -151,6 +151,10 @@ Newest first. The update checker shows the section for the version you're updati
 - Halo v4 hardware: light-only ring with 45° scarf joints (no splice plates), cameras moved into the
   4 legs (2, 4, 8, 10 o'clock, 24 mm above the board face). Synthetic tests now use the v4 camera
   positions (99.3 % exact on 150 darts).
+- **Darts well outside the double read as misses.** Out there some cameras only half see the dart and were
+  ignored, so two leftover readings could cross on a number (a miss read as 5). Now, when at least three
+  cameras point to the same place outside the double, it's a miss, even if some of them weren't sure.
+  The wire number ring being knocked by a dart is no longer taken for a dart.
 
 ## v0.1.1
 - Update checker works without GitHub releases: it reads the version number from the code on `main`
