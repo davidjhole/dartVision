@@ -127,7 +127,8 @@ class TurnWatcher:
         self.game = game
         self.called = {}         # turn key -> what was called for it
         self.dart_called = {}    # (turn key, dart index) -> the label called for it
-        self.said = set()        # one-off keys: game on, require, win
+        self.said = set()        # one-off keys: game on, require
+        self.win_said = {}       # leg -> the winning turn's darts when "Game shot" was called
         self.seen_hist = 0
         self.leg = -1
 
@@ -179,13 +180,15 @@ class TurnWatcher:
         if done and not getattr(game, "_ended_on_limit", False):
             self._call(out, key, self._turn_event(game, game.player, game.turn, game.bust,
                                                   bool(game.leg_winner)))
-        if not game.leg_winner:
-            self.said.discard(("win", leg))   # a correction took the win back: call it again if re-won
         if game.leg_winner:
-            self._once(out, ("win", leg), {"kind": "win", "player": game.leg_winner,
-                                           "match": bool(game.match_winner),
-                                           "x01": isinstance(game, X01)})
-        elif not game.turn and isinstance(game, X01):
+            if self.win_said.get(leg) != tuple(game.turn):
+                # a new win, or a dart of the winning turn corrected (still a win): call it (again)
+                self.win_said[leg] = tuple(game.turn)
+                out.append({"kind": "win", "player": game.leg_winner, "match": bool(game.match_winner),
+                            "x01": isinstance(game, X01)})
+        else:
+            self.win_said.pop(leg, None)      # a correction took the win back: call it again if re-won
+        if not game.leg_winner and not game.turn and isinstance(game, X01):
             st = game.state[game.player]
             if st["in"] and checkout_hint(st["left"], 3, game.double_out):
                 self._once(out, ("require", key), {"kind": "require", "player": game.player,
