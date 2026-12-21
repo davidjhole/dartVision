@@ -20,7 +20,7 @@ in the top wall.
 
 *The box from behind with the lid off. The Pi is the normal way up (GPIO pins along the top) and its
 USB and Ethernet ports poke out through the right wall, so the camera plugs sit outside the box, above
-the upper arm and clear of the stand. The USB-C plug points down under the Pi. The MOSFET board is above
+the upper arm and clear of the stand. The USB-C plug points down under the Pi, with 42 mm of room. The MOSFET board is above
 the Pi, the converter stands upright on the left and the Wago connectors are next to it. The 24 V
 pigtail comes in through the notch in the bottom wall, between the two wrap posts.*
 
@@ -46,12 +46,12 @@ pigtail comes in through the notch in the bottom wall, between the two wrap post
 
 | File | Qty | Plate | Supports | Notes |
 |---|---|---|---|---|
-| `ebox.stl` | 1 | floor down (as saved) | none | 150 × 113 × 28.5 mm (31 mm with the lid on) |
+| `ebox.stl` | 1 | floor down (as saved) | none | 150 × 128 × 28.5 mm (31 mm with the lid on) |
 | `ebox_lid.stl` | 1 | outer face down (as saved) | none | honeycomb, with the presser posts pointing up |
 
 PLA, 0.2 mm layers, **3 walls**, 15 % gyroid. Then press **M3** heat-set inserts into the 4 corner posts.
-Nothing else needs screws: the Pi, the converter and the MOSFET board sit on plain pillars and pins, and
-posts under the lid press them down when the lid goes on.
+Nothing else needs screws: the Pi and the converter sit on plain pillars and pins, and posts under the
+lid press them down when the lid goes on. The MOSFET board is foam-taped.
 
 ## 2. Fix the box to the board
 
@@ -70,29 +70,25 @@ converter.
 ## 3. Fit the parts
 
 1. **USB-C lead into the Pi first:** its plug points down under the Pi, so fit it before the Pi goes in.
-   There's only about **27 mm** between the edge of the Pi and the bottom wall. A straight plug that
-   needs more (about 40 mm before the cable can bend) won't fit: use a **90° USB-C adapter** pointing
-   right (as you look from behind), so the lead runs along under the Pi, or cut a notch in the bottom
-   wall under the plug so it can poke out a little. Check it clears the hub: the top of the hub is only
-   ~4 mm below the box.
+   There's **42 mm** between the edge of the Pi and the bottom wall: room for a straight plug that needs
+   40 mm before the cable can bend. (Boxes printed before this change had only 27 mm: use a 90° USB-C
+   adapter pointing right, or cut a notch in the bottom wall.)
 2. **Pi:** with its heatsink and fan on, lower it in from the open side with the **USB ports going
    through the right wall** as you look in from behind (GPIO pins along the top), and drop its 4 corner
    holes over the pins. It just sits there until the lid presses it down. The micro-SD card is at the
    left end, so the Pi has to come out to change the card.
 3. **Converter:** upright on the left, its slotted ears over the 2 pegs.
-4. **MOSFET board:** above the Pi, green terminals on the left, stuck down with foam tape (see below).
+4. **MOSFET board:** above the Pi, green terminals on the left, stuck to the floor with foam tape
+   (its mounting holes are too small for printed pins).
 5. **Wagos:** in the gap between the converter and the Pi: the 5-way at the bottom, the 3-way above it
    and the two 2-way ones at the top. A bit of foam tape under each stops them sliding about.
 6. **24 V pigtail:** lay it into the notch at the left of the bottom wall (socket outside, where the brick
    plugs in). Wrap it round the 2 posts just inside in a figure 8, or cable-tie it to them, so a tug on
    the lead can't pull on the Wagos.
 
-When it's all wired (step 4), the lid goes on with 4 × M3 × 8 screws. Its long tube posts land on the
-Pi's 4 corners and the MOSFET board, and the 2 short round posts press on top of the converter. If one
-of the Pi's corner posts lands on your heatsink or the fan wires, snip it off.
-
-The MOSFET board's mounting holes are smaller than the 2 pins, so stick it down with foam tape instead.
-Snip the pins off flush with their pads and stick the board on top of the pads.
+When it's all wired (step 4), the lid goes on with 4 × M3 × 8 screws. Its 4 long tube posts land on the
+Pi's corners and the 2 short round posts press on top of the converter. If one of the Pi's corner posts
+lands on your heatsink or the fan wires, snip it off.
 
 ## 4. Wire it
 
