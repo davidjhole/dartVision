@@ -122,36 +122,43 @@ def draw_play(W, H, game, frames, names, overlays, status, marks, show_cams=Fals
         title += f"   first to {game.legs_to_win} legs"
     text(out, title, (pad, int(48 * u)), fit_size(title, FONT, 1, left_w - 2 * pad, 0.8 * u), GREY, 1)
 
-    # ---- players
+    # ---- players: boxes side by side (up to 3 a row): name, score, average, this turn's score
     y = int(72 * u)
     n = len(game.players)
-    card_h = int(min(170, 520 / max(1, n)) * u)
+    cols = max(1, min(n, 3))
+    rows = (n + cols - 1) // cols
+    gap = int(12 * u)
+    cw = (left_w - 2 * pad - (cols - 1) * gap) // cols
+    card_h = int((200 if rows == 1 else 150 if rows == 2 else 110) * u)
+    total = sum(p for _, p in game.turn)
     for i, pl in enumerate(game.players):
         active = i == game.cur
-        inner_h = card_h - int(10 * u)
-        box(out, (pad, y), (left_w - pad, y + inner_h), CARD if active else PANEL, int(14 * u))
+        x0, y0 = pad + (i % cols) * (cw + gap), y + (i // cols) * (card_h + gap)
+        cx = x0 + cw // 2
+        box(out, (x0, y0), (x0 + cw, y0 + card_h), CARD if active else PANEL, int(14 * u))
         if active:
-            box(out, (pad, y), (pad + int(10 * u), y + inner_h), ACTIVE, int(4 * u))
+            box(out, (x0, y0), (x0 + cw, y0 + int(6 * u)), ACTIVE, int(3 * u))
         big, small_txt = game.card(pl)
-        name_sz = fit_size(pl, BOLD, 2, int((left_w - 2 * pad) * 0.42), min(1.3 * u, inner_h / 70))
-        text(out, pl, (pad + int(30 * u), y + int(inner_h * 0.45)), name_sz, WHITE if active else GREY, 2, BOLD)
-        text(out, small_txt, (pad + int(30 * u), y + int(inner_h * 0.78)), min(0.65 * u, inner_h / 120), GREY, 1)
-        ssz = fit_size(big, BOLD, 4, int((left_w - 2 * pad) * 0.5), inner_h / 46.0)
-        text(out, big, (left_w - pad - int(24 * u), y + int(inner_h * 0.5 + 18 * ssz)),
-             ssz, (ACCENT if active else WHITE), max(2, int(4 * u)), BOLD, "r")
+        name_sz = fit_size(pl, BOLD, 2, cw - int(20 * u), min(0.95 * u, card_h / 190))
+        text(out, pl, (cx, y0 + int(card_h * 0.2)), name_sz, WHITE if active else GREY, 2, BOLD, "c")
+        ssz = fit_size(big, BOLD, 4, cw - int(24 * u), card_h / 75.0)
+        text(out, big, (cx, y0 + int(card_h * 0.56)), ssz, (ACCENT if active else WHITE), max(2, int(4 * u)), BOLD,
+             "c")
+        text(out, small_txt, (cx, y0 + int(card_h * 0.72)), min(0.55 * u, card_h / 300), GREY, 1, FONT, "c")
+        if active:
+            tw = cv2.getTextSize("Turn  ", FONT, 0.6 * u, 1)[0][0] + cv2.getTextSize(str(total), BOLD, 0.9 * u, 2)[0][0]
+            tx = cx - tw // 2
+            tx += text(out, "Turn  ", (tx, y0 + int(card_h * 0.9)), 0.6 * u, GREY, 1)
+            text(out, str(total), (tx, y0 + int(card_h * 0.9)), 0.9 * u, WHITE, 2, BOLD)
         if game.legs_to_win > 1:
             for k in range(game.legs_to_win):           # leg dots
-                cx = pad + int(30 * u) + k * int(18 * u)
-                cv2.circle(out, (cx, y + int(inner_h * 0.9)), int(5 * u), GOOD if k < game.legs[pl] else DIM, -1,
+                dx = x0 + int(16 * u) + k * int(16 * u)
+                cv2.circle(out, (dx, y0 + int(18 * u)), int(5 * u), GOOD if k < game.legs[pl] else DIM, -1,
                            cv2.LINE_AA)
-        y += card_h
+    y += rows * (card_h + gap)
 
-    # ---- this turn: three dart boxes (click one to correct it)
-    y += int(6 * u)
-    text(out, f"{game.player} - this turn", (pad, y + int(22 * u)), 0.7 * u, GREY, 1)
-    text(out, "click a dart or press 1 2 3 to correct it", (left_w - pad, y + int(22 * u)), 0.5 * u, DIM, 1,
-         FONT, "r")
-    y += int(36 * u)
+    # ---- this turn: three dart boxes (click one, or press 1 2 3, to correct it)
+    y += int(4 * u)
     bw = (left_w - 2 * pad - 2 * int(14 * u)) // 3
     bh = int(110 * u)
     for j in range(3):
@@ -169,19 +176,41 @@ def draw_play(W, H, game, frames, names, overlays, status, marks, show_cams=Fals
         else:
             text(out, "-", (x0 + bw // 2, y + int(bh * 0.6)), 1.2 * u, DIM, 2, BOLD, "c")
         hits[f"dart{j}"] = (x0, y, x0 + bw, y + bh)
-    y += bh + int(44 * u)
-    total = sum(p for _, p in game.turn)
-    tw = text(out, "turn ", (pad, y), 0.8 * u, GREY, 1)
-    text(out, f"{total}", (pad + tw, y), 1.5 * u, WHITE, 2, BOLD)
+    y += bh - int(14 * u)
     hint = game.hint()
-    if game.bust:
-        text(out, "BUST - pull the darts", (left_w - pad, y), 0.9 * u, BAD, 2, BOLD, "r")
-    elif hint:
-        text(out, hint, (left_w - pad, y), fit_size(hint, BOLD, 2, left_w // 2, 0.8 * u), GOOD, 2, BOLD, "r")
+    if game.bust or hint:
+        # the checkout (green) / set-up (yellow) / bust (red) box: full width under the darts
+        bx0, bx1 = pad, left_w - pad
+        by0, by1 = y + int(26 * u), y + int(156 * u)
+        setup = not game.bust and " leaves " in hint
+        col = BAD if game.bust else ACCENT if setup else GOOD
+        box(out, (bx0, by0), (bx1, by1), tuple(int(c * 0.18) + int(b * 0.82) for c, b in zip(col, BG)), int(16 * u))
+        cv2.rectangle(out, (bx0 + int(8 * u), by0), (bx1 - int(8 * u), by0 + int(3 * u)), col, -1)
+        cx = (bx0 + bx1) // 2
+        if game.bust:
+            label, big, small = "", "BUST - pull the darts", ""
+        elif setup:
+            label = "SET UP FOR NEXT TURN"
+            big, small = hint.split(" leaves ")
+            small = f"leaves {small}"
+        else:
+            label, big, small = "CHECKOUT", hint, ""
+        if label:
+            text(out, label, (cx, by0 + int(40 * u)), 0.6 * u, GREY, 1, FONT, "c")
+        bsz = fit_size(big, BOLD, 3, int((bx1 - bx0) * (0.6 if small else 0.9)), 2.0 * u)
+        if small:
+            from_w = cv2.getTextSize(big, BOLD, bsz, 3)[0][0]
+            ssz = 0.9 * u
+            sw = cv2.getTextSize("  " + small, FONT, ssz, 2)[0][0]
+            x0 = cx - (from_w + sw) // 2
+            text(out, big, (x0, by1 - int(28 * u)), bsz, col, 3, BOLD)
+            text(out, "  " + small, (x0 + from_w, by1 - int(28 * u)), ssz, (200, 200, 200), 2, FONT)
+        else:
+            text(out, big, (cx, by1 - int(28 * u)), bsz, col, 3, BOLD, "c")
 
     # ---- status + keys at the bottom left
     yb = H - pad
-    keys = "C correct   U undo   M miss   R darts out   V cameras   Q quit"
+    keys = "1 2 3 correct a dart   C correct   U undo   M miss   R darts out   V cameras   Q quit"
     text(out, keys, (pad, yb), fit_size(keys, FONT, 1, left_w - 2 * pad, 0.55 * u), DIM, 1)
     text(out, status[:60], (pad, yb - int(34 * u)), fit_size(status[:60], FONT, 1, left_w - 2 * pad, 0.75 * u),
          ACCENT, 1)

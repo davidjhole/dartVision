@@ -10,6 +10,11 @@ Newest first. The update checker shows the section for the version you're updati
   darts left it suggests the set-up shot that leaves a good double, e.g. one dart on 57 shows
   "S17 leaves 40", and a bogey number like 169 shows "T20 T20 S9 leaves 40". Straight-out games get
   straight-out finishes (60 is T20), and nothing is suggested before you've doubled in.
+- **New play screen** (phone, laptop / TV page and the app window): the players sit side by side in
+  boxes (name, score, average, and "Turn" with this turn's score for the player throwing), three to a
+  row on a laptop or TV and two on a phone; the "this turn" line and the separate turn total are gone.
+  The suggestion is a big box under the darts: green **CHECKOUT**, yellow **SET UP FOR NEXT TURN**,
+  or red for a bust.
 - **Every dart is called out**, not just the turn's score: "Treble twenty", "Double sixteen", "Five",
   "Bullseye", "Miss", then the total after the third dart. In every game (cricket and around the
   clock too). A busting or winning dart is covered by "Bust" / "Game shot". A corrected dart is
