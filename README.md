@@ -103,6 +103,7 @@ It's used straight away – no restart – and the menu warns while a camera isn
 
 **Which camera is out?** **Settings > Compare cameras** (darts out first) finds the coloured double and treble
 beds in each camera's picture and shows where that camera's calibration puts them, against the real board, in mm.
+**Adjust** corrects it there: **Line it up for me**, or drag the picture by its dots / use the arrows, then **Save**.
 The picture is a still, so it doesn't matter if someone walks past while you're tapping.
 
 **On the computer itself (with a screen):** `python -m dartvision calibrate` opens a window instead:

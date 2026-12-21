@@ -4,8 +4,9 @@ Newest first. The update checker shows the section for the version you're updati
 
 ## Unreleased
 - **Compare cameras** (Settings): all the cameras' pictures laid flat on one board, each camera's double and
-  treble rings in its own colour over the real ones, with how far out each camera is in mm and a button to
-  calibrate it again. Take the darts out first.
+  treble rings in its own colour over the real ones, with how far out each camera is in mm. Take the darts
+  out first. **Adjust** lines a camera up right there: **Line it up for me** does it from the picture, or drag
+  it by its dots or use the arrows. Nothing changes until **Save**, and the old one can be put straight back.
 - **Darts it got wrong** can draw that camera's calibration over its picture (**Wires**), and show every
   camera's line to the dart on one board (**All on the board**), so you can see which one sent it wrong.
 - **"Darts it got wrong" fills the screen** (Settings) instead of a popup that ran off the top on a laptop.
