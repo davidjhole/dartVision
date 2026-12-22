@@ -29,6 +29,7 @@ _calib = {"h": None}
 _camsetup = {"h": None}
 _report = {"fn": None}
 _rec = {"root": None, "current": None, "save": "all"}
+_storage = {}
 
 
 def set_report(fn):
@@ -47,6 +48,13 @@ def set_recordings(root, current=None, save="all"):
     /rec/wires?id=...&cam=... (that camera's calibration, drawn over its picture).
     current: this session's folder (or None)."""
     _rec.update(root=root, current=current, save=save)
+
+
+def set_storage(opts):
+    """What Settings > Storage needs besides the recordings folder: storage.summary()'s config,
+    max_mb and testset_mb. Served at /rec/storage and /rec/storage/session?id=SESSION."""
+    _storage.clear()
+    _storage.update(opts)
 
 
 def set_camsetup(c):
@@ -179,12 +187,17 @@ class _Handler(BaseHTTPRequestHandler):
             self._send(404, "not found", "text/plain")
 
     def _rec_get(self):
-        from . import recorder
+        from . import recorder, storage
         root, u = _rec["root"], urlparse(self.path)
         if root is None:
             return self._json(404, {"ok": False, "error": "recordings aren't available"})
         if u.path == "/rec/accuracy":
             return self._json(200, {**recorder.accuracy(root, _rec["current"]), "save": _rec["save"]})
+        if u.path == "/rec/storage":
+            return self._json(200, storage.summary(root, **_storage))
+        if u.path == "/rec/storage/session":
+            rows = storage.throws(root, parse_qs(u.query).get("id", [""])[0])
+            return self._json(404 if rows is None else 200, {"items": rows or []})
         if u.path == "/rec/pic":
             q = parse_qs(u.query)
             got = recorder.picture(root, q.get("id", [""])[0], q.get("cam", [""])[0], q.get("which", ["after"])[0])
@@ -404,10 +417,10 @@ table.cr td.n{color:var(--text)} table.cr td.closed{color:var(--dim)}
 .accpics img{width:100%;display:block}
 .acctip{position:absolute;width:26px;height:26px;margin:-13px 0 0 -13px;border:3px solid var(--bad);border-radius:50%}
 /* the whole screen, no page scroll: only the list scrolls. Tall screens: picture above the list; wide: beside it */
-#acco,#cmpo{position:fixed;inset:0;z-index:5;background:var(--bg);display:flex;flex-direction:column;gap:10px;
+#acco,#cmpo,#sto{position:fixed;inset:0;z-index:5;background:var(--bg);display:flex;flex-direction:column;gap:10px;
 padding:max(12px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}
-#acco h2,#cmpo h2{margin:0;flex:1}
-#acco .small,#cmpo .small{color:var(--muted)}
+#acco h2,#cmpo h2,#sto h2{margin:0;flex:1}
+#acco .small,#cmpo .small,#sto .small{color:var(--muted)}
 .accbody{flex:1;min-height:0;display:flex;flex-direction:column;gap:10px}
 #accview,#cmpview{flex:none;display:flex;flex-direction:column;min-width:0}
 #acclist,#cmplist{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain}
@@ -415,6 +428,22 @@ padding:max(12px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) 
 @media(min-aspect-ratio:1/1){.accbody{flex-direction:row-reverse}
 #accview,#cmpview{flex:1;min-height:0} #acclist,#cmplist{flex:0 0 clamp(230px,28%,340px)}
 .accstage{flex:1;min-height:0;display:flex;align-items:flex-start;justify-content:center}}
+/* Storage: phone = the kinds, then one kind's files; wide = side by side */
+.scard,.kind{background:var(--panel);border-radius:12px;padding:12px 14px;margin:0 0 8px}
+.scard b{font-size:24px} .scard .dot{width:11px;height:11px;margin-right:6px}
+.sbar{display:flex;gap:2px;height:22px;border-radius:8px;overflow:hidden;background:var(--card);margin:8px 0}
+.sbar i{min-width:3px}
+.skey{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;color:var(--muted)}
+.kind{cursor:pointer} .kind b{flex:1} .kind.on{background:var(--card);box-shadow:inset 4px 0 0 var(--accent)}
+.sz{font-weight:800;white-space:nowrap}
+.lim{height:6px;border-radius:3px;background:#3a3f45;margin:7px 0 5px;overflow:hidden} .lim i{display:block;height:100%}
+.sbody{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain}
+.frow{display:flex;gap:10px;align-items:center;background:var(--panel);border-radius:10px;padding:9px 14px;margin:0 0 6px}
+.frow.op{cursor:pointer} .frow .ch{color:var(--muted);flex:0 0 12px} .frow .nm{flex:1;min-width:0;overflow-wrap:anywhere}
+.frow .nm span{color:var(--muted)} .frow.in{margin-left:22px;padding:7px 14px;opacity:.9}
+#sto.one #stocard,#sto.one #stokinds,#sto.one #storef,#sto:not(.one) #stofiles,#sto:not(.one) #stoback{display:none}
+@media(min-width:900px){#sto #stocard,#sto #stokinds,#sto #stofiles,#sto #storef{display:block!important} #sto #stoback{display:none!important}
+.sbody{overflow:hidden;display:grid;grid-template:auto minmax(0,1fr)/2fr 3fr;gap:4px 14px} #stocard{grid-column:span 2} #stokinds,#stofiles{overflow:auto}}
 .accsvg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .dot{display:inline-block;width:14px;height:14px;border-radius:50%;flex:none;vertical-align:-1px}
 .tabs .dot{margin-right:7px}
@@ -478,6 +507,8 @@ font-weight:900;font-size:min(40vw,60vh);color:var(--accent);border:24px solid v
   <div class="sub">Log and health</div>
   <div class="opt logrow" onclick="toggleLog()"><span id="hsum" style="flex:1;min-width:0;font-size:14px">health: not measured yet</span></div>
   <div class="opt logrow" onclick="toggleLog()"><span id="infot">connecting...</span><button>Show log</button></div>
+  <div class="sub">Storage <span class="small">(what's saved and the space it takes)</span></div>
+  <button id="stobtn" class="calbtn" style="margin-top:0" onclick="openSto()">Storage</button>
   <div class="sub">dartvision</div>
   <div class="opt"><span>Version</span><b id="ver" style="color:var(--text)"></b></div>
   <div class="small" id="updnote"></div>
@@ -557,6 +588,9 @@ font-weight:900;font-size:min(40vw,60vh);color:var(--accent);border:24px solid v
   <div class="row"><h2>Compare cameras</h2><button onclick="loadCmp()">Refresh</button><button onclick="closeCmp()">Close</button></div>
   <div class="small">Take the darts out first. White: the real board. Coloured: where each camera thinks the double and treble rings are.</div>
   <div class="accbody"><div id="cmpview"></div><div id="cmplist"></div></div></div>
+<div id="sto" class="hidden">
+  <div class="row"><button id="stoback" onclick="stoPick('')">&lsaquo; Back</button><h2 id="stot">Storage</h2><button id="storef" onclick="loadSto()">Refresh</button><button onclick="closeSto()">Close</button></div>
+  <div class="sbody" id="stobody"><div id="stocard"></div><div id="stokinds"></div><div id="stofiles"></div></div></div>
 <div id="logo" class="overlay hidden" onclick="if(event.target===this)toggleLog()"><div class="panel logp">
   <h2>Log</h2>
   <div class="hcard" id="hcard"></div>
@@ -763,6 +797,39 @@ async function adjSave(){const A=ADJ;if(A.busy||!A.hist.length)return;A.busy=tru
  cmpUndo={c:A.c,H:A.H0};cmpNote=`Saved ${A.c.name}. It's in use now.`;ADJ=null;cmpCam='';loadCmp()}
 async function cmpUndoSave(){const u=cmpUndo;cmpUndo=null;try{await cmpSaveH(u.c,u.H);cmpNote=`Put ${u.c.name}'s old calibration back.`}catch(e){cmpNote="Couldn't put it back: "+e.message;cmpUndo=u}loadCmp()}
 addEventListener('resize',()=>{if(ADJ&&!$('cmpo').classList.contains('hidden'))adjDraw()});
+// ---- Settings > Storage: what's saved and the space it takes (only looks, never deletes)
+let STO=null,stoKind='',stoSort='new',stoSub={},stoSeq=0;
+const STOC={pictures:'#e86e28',testset:'#3ca0ff',program:'#ff5ac8',other:'#ffc800'},stoCol=k=>STOC[k]||'#5ad25a';
+function openSto(){stoKind='';stoSort='new';$('sto').classList.remove('hidden');document.documentElement.style.overflow='hidden';loadSto()}
+function closeSto(){$('sto').classList.add('hidden');document.documentElement.style.overflow=''}
+async function loadSto(){const q=++stoSeq;STO=null;stoSub={};renderSto('<div class="small">Adding up the files...</div>');
+ let j=null;try{const r=await fetch('/rec/storage',{cache:'no-store'});if(!r.ok)throw 0;j=await r.json()}catch(e){}
+ if(q!==stoSeq)return;STO=j;renderSto('<div class="warn">Couldn\'t look at the files. Tap Refresh to try again.</div>')}
+function sizeText(b){return b<1000?b+' B':b<1e6?Math.round(b/1e3)+' KB':b<1e7?(b/1e6).toFixed(1)+' MB':b<1e9?Math.round(b/1e6)+' MB':+(b/1e9).toFixed(b<1e10?2:1)+' GB'}
+function whenText(w){const d=w?new Date(w):null;return d&&!isNaN(d)?d.toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'})+', '+w.slice(11,16):''}
+function stoPick(k){stoKind=k;renderSto();(innerWidth<900?$('stobody'):$('stofiles')).scrollTop=0}
+async function stoOpen(id){if(stoSub[id]){delete stoSub[id];return renderSto()}
+ const box=stoSub;box[id]='load';renderSto();let v='bad';
+ try{const r=await fetch('/rec/storage/session?id='+encodeURIComponent(id),{cache:'no-store'});if(r.ok)v=(await r.json()).items}catch(e){}
+ if(box===stoSub&&box[id]){box[id]=v;renderSto()}}
+function renderSto(msg){const one=STO&&stoKind;$('sto').classList.toggle('one',!!one);
+ if(!STO){$('stot').textContent='Storage';$('stocard').innerHTML=msg;$('stokinds').innerHTML=$('stofiles').innerHTML='';return}
+ const K=STO.kinds,D=STO.disk,sel=K.find(k=>k.key===stoKind)||K[0],wide=innerWidth>=900;
+ $('stot').textContent=one&&!wide?sel.name:'Storage';
+ const small=k=>!STOC[k.key],used=D.total-D.free,rest=Math.max(0,used-K.reduce((a,k)=>a+k.disk,0)),tiny=K.filter(small).reduce((a,k)=>a+k.disk,0);
+ const seg=[[STO.card==='SD card'?'Pi system and other files '+sizeText(rest):'Everything else '+sizeText(rest),rest,'#5f656b'],...K.filter(k=>!small(k)).map(k=>[k.key==='program'?'Program':k.name,k.disk,stoCol(k.key)]),['Games and settings',tiny,'#5ad25a']];
+ $('stocard').innerHTML=`<div class="scard"><b>${sizeText(D.free)} free</b> <span class="small">of ${sizeText(D.total)} on the ${esc(STO.card)}</span>
+  <div class="sbar">${seg.map(s=>s[1]?`<i style="flex:${s[1]/D.total} 0 0;background:${s[2]}"></i>`:'').join('')}<i style="flex:${D.free/D.total} 0 0"></i></div>
+  <div class="skey">${seg.map(s=>`<span><i class="dot" style="background:${s[2]}"></i>${esc(s[0])}</span>`).join('')}</div></div>`;
+ $('stokinds').innerHTML=K.map(k=>`<div class="kind${wide&&k===sel?' on':''}" onclick="stoPick('${k.key}')"><div class="row"><i class="dot" style="background:${stoCol(k.key)}"></i><b>${esc(k.name)}</b><span class="sz">${sizeText(k.bytes)}</span></div>
+  ${k.limit?`<div class="lim"><i style="width:${Math.min(100,100*k.bytes/k.limit)}%;background:${stoCol(k.key)}"></i></div>`:''}<div class="small">${k.limit?'of '+sizeText(k.limit)+'. ':''}${esc(k.note)}</div></div>`).join('');
+ const I=[...sel.items].sort((a,b)=>stoSort==='big'?b.bytes-a.bytes:b.when<a.when?-1:b.when>a.when?1:0);
+ const line=(x,c)=>`<div class="frow in"><span class="nm">${esc(x.title)} <span class="small">${esc(x.detail)}</span></span><span class="sz">${sizeText(x.bytes)}</span></div>`;
+ $('stofiles').innerHTML=(wide?'':`<div class="small" style="margin-bottom:8px">${sizeText(sel.bytes)}${sel.limit?' of '+sizeText(sel.limit):''}. ${esc(sel.note)}</div>`)+
+  `<div class="tabs"><button class="${stoSort==='new'?'on':''}" onclick="stoSort='new';renderSto()">Newest</button><button class="${stoSort==='big'?'on':''}" onclick="stoSort='big';renderSto()">Biggest</button></div>`+
+  (I.map(x=>{const s=stoSub[x.file];return `<div class="frow${x.open?' op':''}"${x.open?` onclick="stoOpen('${x.file}')"`:''}>${x.open?`<span class="ch">${s?'&#9662;':'&#9656;'}</span>`:''}<span class="nm"><b>${esc(x.title||whenText(x.when)||x.file)}</b> <span>${esc(x.detail)}</span><div class="small">${esc(x.file)}</div></span><span class="sz">${sizeText(x.bytes)}</span></div>`+
+   (!x.open||!s?'':s==='load'?'<div class="small" style="margin:0 0 8px 36px">Looking...</div>':s==='bad'?'<div class="small" style="margin:0 0 8px 36px">Couldn\'t open it. It may have just been deleted to make room.</div>':s.map(line).join(''))}).join('')||'<div class="small">Nothing saved yet.</div>')}
+addEventListener('resize',()=>{if(STO&&!$('sto').classList.contains('hidden'))renderSto()});
 function closeSettings(){setOpen=false;render();scrollTo(0,0)}
 function needGo(){if(S.no_cameras&&S.can_setup)act({type:'setup_open'});else if(S.can_calibrate)openCal();else openSettings()}
 function render(){

@@ -626,6 +626,8 @@ def cmd_play(args):
                 version, cfg, calibrated=list(cals), monitor=monitor, max_lines=n,
                 extra={"speed now": pace.speeds(cams), "screen": screen}))
             web.set_recordings(cfg["record_dir"], rec.dir if rec else None, save_what)
+            web.set_storage({"config": args.config, "max_mb": rcfg.get("max_mb", 2000),
+                             "testset_mb": rcfg.get("testset_mb", 0)})
             print(f"\nScoreboard / remote: open  {url}  on a phone, iPad or TV (same Wi-Fi)\n")
     headless = args.headless
     if headless:

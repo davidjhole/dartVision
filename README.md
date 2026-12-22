@@ -169,6 +169,9 @@ it flashes the light, the screen and the page and calls "One hundred and eighty!
 
 ## 5. Improve accuracy with your own throws
 
+**Settings → Storage** on the phone page shows everything that's saved, how much space it takes and how
+full the SD card is. It only looks: nothing can be deleted there.
+
 Every throw is saved in `recordings/session_.../` (before/after picture from every camera),
 and **labelled automatically while you play**: a dart you correct with **C** is saved with the
 right score, a dart you **U**ndo is saved as a false detection, and any dart you didn't correct
