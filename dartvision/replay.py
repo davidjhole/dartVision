@@ -186,6 +186,7 @@ class ScoringTest:
         old = older[-1]["read"] if older else {r["id"]: r["then"] for r in rows}
         fixed, broken = ([r["id"] for r in x] for x in compare(rows, old))
         for r in rows:
+            r["was"] = old.get(r["id"], r["then"])
             r["is"] = "broken" if r["id"] in broken else "fixed" if r["id"] in fixed else \
                 "right" if is_right(r["now"], r["true"]) else "wrong"
         # the test set grows (mostly with darts it got wrong), so versions are only compared on

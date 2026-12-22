@@ -33,6 +33,7 @@ class Game:
         self.match_winner = None
         self.darts_thrown = {p: 0 for p in self.players}     # whole match, for averages
         self.leg_log = []                                    # finished legs (for the results file)
+        self.saved_legs = []                                 # finished legs, dart by dart (see record)
         self._start_leg()
 
     # ---------------------------------------------------------------- per mode
@@ -42,6 +43,14 @@ class Game:
     def apply(self, st, label, pts, i):
         """Apply one dart to the player's state st (mutate). Return None, 'bust' or 'win'."""
         raise NotImplementedError
+
+    def tally(self, st):
+        """The number a turn adds to in this mode (saved as the turn's "scored")."""
+        raise NotImplementedError
+
+    def options(self):
+        """The mode's settings, saved with the game."""
+        return {}
 
     def round_limit(self):
         return None
@@ -69,6 +78,8 @@ class Game:
         self.round = 1
         self.turn, self.bust, self.leg_winner = [], False, None
         self.history = []
+        self.turn_log = []                  # this leg's finished turns, as saved
+        self._used = 0                      # darts of this turn that count (none do after a bust / win)
         self.leg_darts = {p: 0 for p in self.players}
         self._counted = None
         self._ended_on_limit = False
@@ -77,7 +88,9 @@ class Game:
     def _recompute(self):
         st = copy.deepcopy(self._snap)
         self.bust, self.leg_winner = False, None
+        self._used = 0
         for i, (lab, pts) in enumerate(self.turn):
+            self._used = i + 1
             r = self.apply(st, lab, pts, i)
             if r == "bust":
                 st, self.bust = copy.deepcopy(self._snap), True
@@ -132,6 +145,7 @@ class Game:
         if self.leg_winner:
             return False
         p = self.player
+        self.turn_log += self._turn_rows()
         self.history.append((p, list(self.turn), self.bust))
         self.darts_thrown[p] += len(self.turn)
         self.leg_darts[p] += len(self.turn)
@@ -153,6 +167,7 @@ class Game:
         """After a leg is won: log it and set up the next one (the next player starts)."""
         w = self.leg_winner
         p = self.player
+        self.saved_legs.append(self._leg_row())
         if self.turn:
             self.darts_thrown[p] += len(self.turn)
             self.leg_darts[p] += len(self.turn)
@@ -166,6 +181,30 @@ class Game:
 
     def _archive_leg(self):
         pass
+
+    # ---------------------------------------------------------------- saving every dart
+    def _turn_rows(self):
+        """The current turn as saved: a list of one, or empty if nothing was thrown."""
+        darts = [lab or "MISS" for lab, _ in self.turn[:self._used]]
+        if not darts:
+            return []
+        return [{"player": self.player, "darts": darts, "bust": self.bust,
+                 "scored": self.tally(self.state[self.player]) - self.tally(self._snap)}]
+
+    def _leg_row(self):
+        return {"leg": len(self.saved_legs) + 1, "starter": self.players[self.leg_starter],
+                "winner": self.leg_winner, "turns": self.turn_log + self._turn_rows()}
+
+    def record(self):
+        """The whole game so far, dart by dart, for gamelog.py. Worked out from the darts as they
+        stand now, so corrections and undone darts are right. Each leg's turns, in order:
+            {"player": "Dave", "darts": ["T20", "S5", "MISS"], "bust": False, "scored": 65}
+        scored is what the turn was worth in this mode: points off in x01 (0 for a bust, and for
+        darts before a double in), points in cricket and count up, numbers hit in around the clock."""
+        live = self._leg_row()
+        return {"mode": self.name, "options": self.options(), "players": self.players,
+                "legs_to_win": self.legs_to_win, "legs": self.legs, "winner": self.match_winner,
+                "leg_list": self.saved_legs + ([live] if live["turns"] else [])}
 
     def summary(self):
         return {"mode": self.name, "players": self.players, "legs_to_win": self.legs_to_win,
@@ -182,6 +221,12 @@ class X01(Game):
 
     def initial(self, p):
         return {"left": self.start, "in": not self.double_in}
+
+    def tally(self, st):
+        return self.start - st["left"]
+
+    def options(self):
+        return {"start": self.start, "double_out": self.double_out, "double_in": self.double_in}
 
     def apply(self, st, label, pts, i):
         num, mult = parse(label)
@@ -238,6 +283,9 @@ class Cricket(Game):
     def initial(self, p):
         return {"marks": {n: 0 for n in CRICKET}, "points": 0}
 
+    def tally(self, st):
+        return st["points"]
+
     def apply(self, st, label, pts, i):
         num, mult = parse(label)
         if num in CRICKET:
@@ -272,6 +320,9 @@ class AroundTheClock(Game):
     def initial(self, p):
         return {"next": 0}
 
+    def tally(self, st):
+        return st["next"]
+
     def apply(self, st, label, pts, i):
         num, mult = parse(label)
         if st["next"] < len(self.ORDER) and num == self.ORDER[st["next"]]:
@@ -302,6 +353,9 @@ class CountUp(Game):
 
     def initial(self, p):
         return {"score": 0}
+
+    def tally(self, st):
+        return st["score"]
 
     def apply(self, st, label, pts, i):
         st["score"] += pts

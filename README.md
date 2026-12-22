@@ -124,6 +124,11 @@ Throw – each dart is scored automatically and shown on the board picture. Pull
 to the next player. When someone wins a leg it stops and shows the result; pull the darts out (or press
 Enter) for the next leg. Every leg and match is saved to `recordings/results.jsonl`.
 
+Every dart is saved too, one file per game in `recordings/games/`, with corrected and undone darts put
+right. It's saved as each turn ends, so a game that's stopped early is kept as well. These files are tiny
+(a few KB) and the recordings size limit never deletes them, but they are your game history: keep
+`recordings/games/` if you ever clear out `recordings/` by hand.
+
 Wrong dart? **Click it** (or press **1**, **2**, **3**, or **C** for the last one) and type what it was
 (`T20`, `D16`, `5`, `SB`, `DB`, `MISS`). Other keys: **U** undo last dart, **M** add a miss (bounce-out),
 **R** darts are out (if it didn't notice), **N** next player, **V** show the cameras, **Q** back to the menu.
@@ -163,6 +168,9 @@ To try it without throwing a 180, press **Test 180 flash** (on the window's star
 it flashes the light, the screen and the page and calls "One hundred and eighty!".
 
 ## 5. Improve accuracy with your own throws
+
+**Settings → Storage** on the phone page shows everything that's saved, how much space it takes and how
+full the SD card is. It only looks: nothing can be deleted there.
 
 Every throw is saved in `recordings/session_.../` (before/after picture from every camera),
 and **labelled automatically while you play**: a dart you correct with **C** is saved with the
