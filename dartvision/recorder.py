@@ -19,26 +19,57 @@ JPG_GOOD = [cv2.IMWRITE_JPEG_QUALITY, 95]       # ~0.25 MB a picture instead of 
                                                 # detection on these scores the same as on PNGs
 
 
+TESTSET = "testset"      # folder in recordings/ with the darts kept for good (see Recorder.keep)
+RIGHT_EACH = 3           # darts read right kept for each score (T20, S5, MISS ...), so the mix is even
+
+
 class Recorder:
     """meta.json is written straight away (labels are added to it later); the pictures are
     written on a background thread. Eight full-size PNGs per dart took a couple of seconds on a
     Raspberry Pi, and the score waited for them."""
 
-    def __init__(self, root="recordings", calib_folder="calib", background=True, fmt="jpg", max_mb=2000):
+    def __init__(self, root="recordings", calib_folder="calib", background=True, fmt="jpg", max_mb=2000,
+                 testset_mb=1000):
         self.root = root
         self.calib_folder = calib_folder
         self.fmt = "png" if str(fmt).lower() == "png" else "jpg"
         self.max_bytes = int(float(max_mb) * 1e6) if max_mb else 0
         self.dir = os.path.join(root, time.strftime("session_%Y%m%d_%H%M%S"))
         os.makedirs(self.dir, exist_ok=True)
-        self.cleanup()
+        self.testset = TestSet(os.path.join(root, TESTSET), testset_mb) if testset_mb else None
         if os.path.isdir(calib_folder):
             shutil.copytree(calib_folder, os.path.join(self.dir, "calib"), dirs_exist_ok=True)
         self.n = 0
         self.q = queue.Queue()
         self.background = background
         if background:
+            self.q.put(("tidy",))
             threading.Thread(target=self._writer, daemon=True).start()
+        else:
+            self._tidy()
+
+    def _tidy(self):
+        """At the start: put the useful darts of earlier sessions in the test set, and only then
+        delete recordings over the limit."""
+        try:
+            if self.testset:
+                for s in sorted(glob.glob(os.path.join(self.root, "session_*")), reverse=True):
+                    if os.path.abspath(s) != os.path.abspath(self.dir):
+                        for t in sorted(glob.glob(os.path.join(s, "throw_*"))):
+                            self.testset.add(t)
+        except Exception as e:  # noqa - never stop the game for this
+            print("recorder: couldn't update the test set:", e)
+        self.cleanup()
+
+    def keep(self, throw_dir):
+        """This throw's true score is settled (its turn is over, or it was undone): add it to the
+        test set if it's useful there. Done after its pictures are written."""
+        if not self.testset or not throw_dir:
+            return
+        if self.background:
+            self.q.put(("keep", throw_dir))
+        else:
+            self.testset.add(throw_dir)
 
     def save(self, before, after, event):
         d = os.path.join(self.dir, f"throw_{self.n:04d}")
@@ -81,9 +112,14 @@ class Recorder:
         while True:
             job = self.q.get()
             try:
-                self._write(*job)
+                if job[0] == "tidy":
+                    self._tidy()
+                elif job[0] == "keep":
+                    self.testset.add(job[1])
+                else:
+                    self._write(*job)
             except Exception as e:  # noqa - a full disk mustn't stop the game
-                print("recorder: couldn't save the pictures:", e)
+                print("recorder: couldn't save the pictures / test set:", e)
             finally:
                 self.q.task_done()
 
@@ -139,6 +175,87 @@ class Recorder:
                       + ", ".join(freed[:5]) + (f" and {len(freed) - 5} more" if len(freed) > 5 else ""))
         except Exception as e:  # noqa
             print("recorder: couldn't tidy up old recordings:", e)
+
+
+class TestSet:
+    """The darts every change to the scoring is tried on (`replay`). They're never deleted to save
+    space, unlike the sessions: every dart it got wrong, and up to RIGHT_EACH read right for each
+    score, so a change that breaks what worked shows up too.
+
+    When it's full (max_mb), darts it read right make room for ones it got wrong; when only wrong
+    ones are left, no more are added."""
+
+    def __init__(self, folder, max_mb=1000):
+        self.dir = folder
+        self.max_bytes = int(float(max_mb) * 1e6)
+        self.sizes, self.right = {}, {}          # {folder name: bytes}, {folder name: score}
+        self.full = False
+        for d in sorted(glob.glob(os.path.join(folder, "throw_*"))):
+            try:
+                self._count(os.path.basename(d), _meta(d)[1])
+            except (FileNotFoundError, ValueError, KeyError):    # spoilt when the power went: do it again
+                shutil.rmtree(d, ignore_errors=True)
+        for d in glob.glob(os.path.join(folder, "new_*")):
+            shutil.rmtree(d, ignore_errors=True)
+
+    def _count(self, name, meta):
+        self.sizes[name] = _size(os.path.join(self.dir, name))
+        if meta["true_label"] == meta.get("label"):
+            self.right[name] = meta["true_label"]
+
+    def add(self, throw_dir):
+        """Copy a saved throw here if it's wanted. True if it was added."""
+        name = "throw_" + os.path.basename(os.path.dirname(throw_dir)).replace("session_", "") \
+            + "_" + os.path.basename(throw_dir).replace("throw_", "")
+        if name in self.sizes:
+            return False
+        try:
+            meta = _meta(throw_dir)[1]
+        except (OSError, ValueError):
+            return False
+        true = meta.get("true_label")
+        pics = glob.glob(os.path.join(throw_dir, "*_after.*"))
+        if true is None or not pics:
+            return False                         # nobody said what it was, or no pictures
+        right = true == meta.get("label")
+        if right and list(self.right.values()).count(true) >= RIGHT_EACH:
+            return False
+        size = _size(throw_dir)
+        if not self._room(size, right):
+            return False
+        if "calib" not in meta:                  # saved by an older version: the session's calibration
+            cals = {n: load_calibration(n, os.path.join(os.path.dirname(throw_dir), "calib"))
+                    for n in {os.path.basename(p).rsplit("_", 1)[0] for p in pics}}
+            meta["calib"] = {n: c["H"].tolist() for n, c in cals.items() if c}
+        tmp, final = os.path.join(self.dir, "new_" + name), os.path.join(self.dir, name)
+        shutil.rmtree(tmp, ignore_errors=True)
+        os.makedirs(tmp)
+        for p in glob.glob(os.path.join(throw_dir, "*_before.*")) + pics:
+            to = os.path.join(tmp, os.path.basename(p))
+            try:
+                os.link(p, to)                   # the same file under a second name: instant, no extra
+            except OSError:                      # space, and it stays when the session is deleted
+                shutil.copyfile(p, to)
+        with open(os.path.join(tmp, "meta.json"), "w") as f:
+            json.dump(meta, f, indent=1, default=float)
+        os.rename(tmp, final)
+        self._count(name, meta)
+        return True
+
+    def _room(self, size, right):
+        while sum(self.sizes.values()) + size > self.max_bytes:
+            if right or not self.right:
+                if not right and not self.full:
+                    self.full = True
+                    print(f"recorder: the test set is full ({self.max_bytes / 1e6:.0f} MB of darts it got wrong) "
+                          "- raise record: testset_mb: to keep more")
+                return False
+            # the score with the most right darts gives one up
+            scores = list(self.right.values())
+            name = max(self.right, key=lambda n: scores.count(self.right[n]))
+            shutil.rmtree(os.path.join(self.dir, name), ignore_errors=True)
+            del self.sizes[name], self.right[name]
+        return True
 
 
 def _useful(throw_dir):

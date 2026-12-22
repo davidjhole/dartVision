@@ -175,15 +175,29 @@ recordings are deleted to keep them under 2 GB. Change that with `record:` in `c
 corrected, typed in or undid), and `save: off` keeps none. Those darts are also the last to be
 deleted when the limit is reached.
 
+**The test set.** `recordings/testset/` keeps darts for good, on top of the 2 GB: every dart it got wrong,
+and up to 3 it read right for each score. Darts are added by themselves when a turn ends, and earlier
+sessions are gone through when dartvision starts. It can grow to 1 GB (`record: testset_mb:`, 0 turns it
+off); when it's full, right ones make room for wrong ones. A dart nobody corrected counts as right, so
+**correct every wrong dart, even when it doesn't matter to the game**.
+
 ```
+python -m dartvision replay                            # score the test set again, prints accuracy %
+python -m dartvision replay recordings/session_XXXX    # ... or one session
 python -m dartvision label  recordings/session_XXXX    # optional: review/label throws by hand
-python -m dartvision replay recordings/session_XXXX    # re-run detection, prints accuracy %
 ```
+`replay` scores each dart with the same code as a game and the calibration it was thrown with, then says
+what's fixed and what's broken compared with the game. To compare two versions or two settings
+(`detection:` in `config.yaml`):
+```
+python -m dartvision replay --save before.json         # then change something
+python -m dartvision replay --against before.json
+```
+One thing it can't repeat: telling a dart being pulled out from a new one needs the empty board's
+picture, which isn't saved with each dart.
+
 **Settings → Accuracy** on the phone page shows how many darts it read right (this session and
 all saved), and **Darts it got wrong** shows each misread dart from every camera.
-
-Change detection settings (`detection:` in `config.yaml`) or the code, then `replay` again –
-no need to throw again. This is how we'll tune it.
 
 ## 6. Updates
 

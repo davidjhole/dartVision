@@ -5,7 +5,7 @@
     python -m dartvision calibrate    click-calibrate each camera (on the phone / PC page if no screen)
     python -m dartvision play         play 501 with auto scoring (records every throw)
     python -m dartvision label DIR    go through a recorded session, type the true score
-    python -m dartvision replay DIR   re-run detection on a session, report accuracy
+    python -m dartvision replay       re-run detection on the test set (or: replay DIR), report accuracy
     python -m dartvision update       check GitHub for a new version and install it
 """
 import argparse
@@ -254,7 +254,8 @@ def cmd_play(args):
     rcfg = cfg["record"]
     save_what = str(rcfg.get("save", "all")).lower()
     rec = None if args.no_record or save_what in ("off", "none", "false", "no") else \
-        Recorder(cfg["record_dir"], fmt=rcfg.get("format", "jpg"), max_mb=rcfg.get("max_mb", 2000))
+        Recorder(cfg["record_dir"], fmt=rcfg.get("format", "jpg"), max_mb=rcfg.get("max_mb", 2000),
+                 testset_mb=rcfg.get("testset_mb", 1000))
     record_kinds = ("UNKNOWN",) if save_what == "unknown" else ("DART", "UNKNOWN")
     results_path = os.path.join(cfg["record_dir"], "results.jsonl")
 
@@ -383,6 +384,7 @@ def cmd_play(args):
         for d in turn_recs:
             if isinstance(d, str):
                 accept_if_unlabelled(d)      # not corrected = it was right
+                rec.keep(d)
         turn_recs = []                       # darts held in memory and not corrected: let them go
 
     def finish_leg():
@@ -557,6 +559,7 @@ def cmd_play(args):
                 d = kept(turn_recs.pop())
                 if d:
                     set_label(d, "FALSE", "undone")      # remember it as a false detection
+                    rec.keep(d)
             if marks:
                 marks.pop()
             game.undo(); status = "undid last dart"
@@ -933,37 +936,9 @@ def cmd_label(args):
 
 
 def cmd_replay(args):
-    from .recorder import iter_throws
-    from .detect import find_dart_tip, fuse_darts, prep, ThrowTracker
-    cfg = load_config(args.config)
-    det = cfg["detection"]
-    calib_dir = os.path.join(args.session, "calib")
-    n = right = false_pos = 0
-    by_src = {}
-    for d, meta, before, after in iter_throws(args.session):
-        cals = {c: load_calibration(c, calib_dir) for c in after}
-        cals = {c: v for c, v in cals.items() if v}
-        tr = ThrowTracker(cals, det, {c: f.shape for c, f in after.items()})
-        pts = []
-        for c in cals:
-            pts.append(find_dart_tip(prep(before[c]), prep(after[c]), cals[c]["H_inv"], tr.roi[c], det))
-        f = fuse_darts(pts, det["fuse_tolerance_mm"])
-        lab = board.score_at(f[0], f[1])[0] if f else "?"
-        truth = meta.get("true_label")
-        src = meta.get("label_source", "")
-        if truth == "FALSE":
-            false_pos += 1
-            print(f"-- {os.path.basename(d)}: {lab:5s}  (false detection, undone in game)")
-            continue
-        ok = "" if truth is None else ("OK " if truth == lab else "XX ")
-        if truth is not None:
-            n += 1; right += truth == lab
-            by_src[src] = by_src.get(src, 0) + 1
-        print(f"{ok}{os.path.basename(d)}: {lab:5s}" + (f"  (true {truth}, {src})" if truth else ""))
-    if n:
-        print(f"\nAccuracy on labelled throws: {right}/{n} = {100 * right / n:.1f}%")
-        print("labels:", ", ".join(f"{k or 'manual'} {v}" for k, v in by_src.items()),
-              f"| false detections: {false_pos}")
+    from . import replay
+    replay.main(args.session or [os.path.join(load_config(args.config)["record_dir"], "testset")],
+                load_config(args.config)["detection"], save=args.save, against=args.against)
 
 
 def main(argv=None):
@@ -984,7 +959,9 @@ def main(argv=None):
     s.add_argument("--port", type=int, default=8080, help="web scoreboard port")
     s.add_argument("--no-web", action="store_true", help="don't start the web scoreboard"); s.add_argument("--no-record", action="store_true")
     s = sub.add_parser("label"); s.add_argument("session"); s.add_argument("--all", action="store_true")
-    s = sub.add_parser("replay"); s.add_argument("session")
+    s = sub.add_parser("replay"); s.add_argument("session", nargs="*", help="recording folders (default: the test set)")
+    s.add_argument("--save", metavar="FILE", help="save the results, to compare another version or settings with")
+    s.add_argument("--against", metavar="FILE", help="compare with results saved earlier")
     s = sub.add_parser("update"); s.add_argument("-y", "--yes", action="store_true")
     sub.add_parser("version")
     args = ap.parse_args(argv)
