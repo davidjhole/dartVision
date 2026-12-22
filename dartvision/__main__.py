@@ -230,6 +230,7 @@ def cmd_play(args):
     from . import ui
     from .caller import TurnWatcher, Speaker, phrase, sound_name
     from .lights import Lights
+    from .gamelog import GameLog
     cfg = load_config(args.config)
     cams = open_cameras(cfg, config_path=args.config, allow_none=not args.no_web)
     cals = {c.name: load_calibration(c.name) for c in cams}
@@ -257,6 +258,7 @@ def cmd_play(args):
         Recorder(cfg["record_dir"], fmt=rcfg.get("format", "jpg"), max_mb=rcfg.get("max_mb", 2000))
     record_kinds = ("UNKNOWN",) if save_what == "unknown" else ("DART", "UNKNOWN")
     results_path = os.path.join(cfg["record_dir"], "results.jsonl")
+    gamelog = GameLog(os.path.join(cfg["record_dir"], "games"))      # every dart of every game
 
     WIN = "dartvision"
     if _no_screen():
@@ -365,6 +367,7 @@ def cmd_play(args):
             print(status)
             return
         game = menu.new_game()
+        gamelog.start(game)
         screen, status, marks, turn_recs, last = "play", f"{game.player} to throw", [], [], {}
         started = time.strftime("%Y-%m-%d %H:%M:%S")
         tracker.reset(grab(cams))
@@ -578,6 +581,7 @@ def cmd_play(args):
             end_turn()
             if not game.match_winner and any(game.legs.values()):
                 log_result("unfinished")
+            gamelog.save()
             screen = "menu"
         elif t == "cams":
             show_cams = not show_cams
@@ -697,6 +701,7 @@ def cmd_play(args):
                 setup_scan = False
                 camsetup.scan()
                 web.publish(web_state())
+        gamelog.update()
         if not running:
             running = True
             if cfg["update"].get("auto"):
@@ -846,6 +851,9 @@ def cmd_play(args):
         c.close()
     if rec:
         rec.flush()                    # pictures still being written in the background
+    if screen == "play":
+        gamelog.save()                 # window closed in the middle of a game
+    gamelog.flush()
     if not headless:
         try:
             cv2.destroyAllWindows()
