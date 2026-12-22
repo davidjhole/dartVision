@@ -3,6 +3,13 @@
 Newest first. The update checker shows the section for the version you're updating to.
 
 ## Unreleased
+- **Storage screen** (Settings > Storage): how full the SD card is, and what dartvision has saved on it: throw
+  pictures, games, results, calibration and the program itself. Tap one for its files, newest or biggest
+  first, and a session for its darts. It only looks: nothing can be deleted there.
+- **Every dart is saved with its game**, in `recordings/games/` (one small file per game, never deleted by
+  the recordings size limit), so averages, checkout % and 180s can be worked out for past games later.
+  Corrected and undone darts are put right in it, including after a win, and games stopped early are kept.
+  Games played before this update only have their leg results.
 - **"Game shot" is called again after a correction.** Correcting a dart after a win (still a win,
   or taking the win back and then winning again) used to finish silently. Now the win is called again.
 - **The version number goes up with every update.** It was stuck on v0.1.1. The last number now counts the
