@@ -91,7 +91,8 @@ class _Kind:
                                   "when": _when(name, path), "open": sessions})
 
 
-def summary(rec_root="recordings", config="config.yaml", calib="calib", max_mb=0, testset_mb=0, root=ROOT):
+def summary(rec_root="recordings", config="config.yaml", calib="calib", max_mb=0, testset_mb=0, root=ROOT,
+            sounds="sounds"):
     """{"disk": {total, free}, "card": what to call the disk, "kinds": [{key, name, note, bytes, limit,
     items: [...]}]}. Sizes are in bytes; limit is 0 when there isn't one."""
     seen = set()
@@ -100,6 +101,7 @@ def summary(rec_root="recordings", config="config.yaml", calib="calib", max_mb=0
     games = _Kind("games", "Games", "")
     legs = _Kind("results", "Leg results", "Who won each leg and match. Kept for good.")
     setup = _Kind("setup", "Calibration and settings", "Kept for good.")
+    voice = _Kind("sounds", "Announcer sounds", "Kept until you remove them in Settings > Announcer sounds.")
     other = _Kind("other", "Other files in recordings", "Not used by dartvision.")
     darts = 0
     for n in _names(rec_root):
@@ -118,6 +120,9 @@ def summary(rec_root="recordings", config="config.yaml", calib="calib", max_mb=0
             legs.add(seen, p, title="Every leg and match")
         else:
             other.add(seen, p, title=n)
+    n = sum(x.endswith(".wav") for x in _names(sounds))
+    if n:
+        voice.add(seen, sounds, title=f"{n} sound{'' if n == 1 else 's'}")
     if os.path.exists(config):
         setup.add(seen, config, title="Settings")
     for n in _names(calib):
@@ -132,9 +137,9 @@ def summary(rec_root="recordings", config="config.yaml", calib="calib", max_mb=0
         " Oldest deleted automatically." if max_mb else "")
     test.row["note"] = f"{count(test, 'dart')}, kept for good."
     games.row["note"] = f"{count(games, 'game')}, every dart. Kept for good."
-    kinds = [k.row for k in (pics, test, games, legs, setup, other)
+    kinds = [k.row for k in (pics, test, games, legs, voice, setup, other)
              if k.row["items"] or k in (pics, games)]
-    kinds.append(_program_kind(root, (rec_root, config, calib)))
+    kinds.append(_program_kind(root, (rec_root, config, calib, sounds)))
     du = shutil.disk_usage(rec_root if os.path.isdir(rec_root) else ".")
     return {"disk": {"total": du.total, "free": du.free},
             "card": "SD card" if sys.platform.startswith("linux") else "disk", "kinds": kinds}
