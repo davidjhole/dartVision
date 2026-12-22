@@ -229,6 +229,7 @@ def cmd_play(args):
     from .board import parse_score
     from . import ui
     from .caller import TurnWatcher, Speaker, phrase, sound_name
+    from .clips import Clips
     from .lights import Lights
     from .gamelog import GameLog
     cfg = load_config(args.config)
@@ -291,33 +292,37 @@ def cmd_play(args):
 
     # ---- caller (voice) and 180 flash
     vcfg = cfg["voice"]
-    watcher = TurnWatcher(vcfg.get("each_dart", "segment"))
+    clips = Clips("sounds", vcfg.get("each_dart", "segment"))     # your own announcer sounds
+    watcher = TurnWatcher(clips.each_dart)
     speaker = Speaker(vcfg["engine"] if vcfg["enabled"] else "off", warm=vcfg.get("warm", True))
     vout = str(vcfg.get("output", "auto")).lower()
-    if vcfg["enabled"] and vout in ("auto", "computer", "both") and not speaker.available:
+    if vcfg["enabled"] and vout in ("auto", "computer", "both") and not (speaker.available or (clips.on and speaker.play)):
         print("voice: no speech program found on this computer"
               + (" (install one: sudo apt install espeak-ng)" if sys.platform.startswith("linux") else "")
               + " - the phone / TV page can still speak")
     lights = Lights(cfg["lights"])
     calls, call_n, flash_at = [], 0, 0.0
 
-    def announce(text, flash=False, sound=""):
+    def announce(text, flash=False, sound="", play=()):
         """Say one call (computer and / or phone page) and flash the screen, page and light for a 180.
-        sound: the call's fixed name (caller.sound_name), for recorded announcer clips later."""
+        sound: the call's fixed name (caller.sound_name). play: your clips that say it (clips.pick),
+        instead of the computer voice."""
         nonlocal call_n, flash_at
         if flash:
             flash_at = time.time()
             lights.flash()
         call_n += 1
-        calls.append({"n": call_n, "text": text, "flash": bool(flash), "sound": sound})
+        calls.append({"n": call_n, "text": text, "flash": bool(flash), "sound": sound,
+                      "play": [f"{n}?v={clips.have.get(n, '')}" for n in play]})
         del calls[:-8]
         here = bool(text) and (vout in ("computer", "both") or (vout == "auto" and not (url and web.voice_listening())))
         if here:
-            speaker.say(text)
+            speaker.say(text, [clips.path(n) for n in play])
         if text and pace.dart_at and time.monotonic() - pace.dart_at < 15:
             where = []
             if here:
-                where.append(f"this computer ({speaker.mode})" if speaker.available else "this computer (no voice program)")
+                where.append("this computer (your sounds)" if play and speaker.play else
+                             f"this computer ({speaker.mode})" if speaker.available else "this computer (no voice program)")
             if url and vout != "computer" and web.voice_listening():
                 where.append("the phone / TV page (it checks every 0.25 s, then the phone's own voice)")
             print(f"timing: called '{text}' {time.monotonic() - pace.dart_at:.2f} s after the dart hit the board"
@@ -325,12 +330,13 @@ def cmd_play(args):
             pace.dart_at = 0.0
 
     def run_caller():
+        watcher.each_dart = clips.each_dart          # Settings can change it between games
         for ev in watcher.observe(game if screen == "play" else None):
             if not vcfg["enabled"] or (ev["kind"] == "require" and not vcfg.get("require", True)):
                 text = ""
             else:
                 text = phrase(ev)
-            announce(text, ev.get("flash"), sound_name(ev))
+            announce(text, ev.get("flash"), sound_name(ev), clips.pick(ev) if text else ())
 
     def test_flash():
         """The 'Test 180 flash' button: the whole 180 celebration, without throwing one."""
@@ -338,7 +344,9 @@ def cmd_play(args):
             print("testing the 180 flash (light, screen and phone)")
         else:
             print("testing the 180 flash - no light set up (lights: in config.yaml), so screen and phone only")
-        announce("One hundred and eighty!" if vcfg["enabled"] else "", True, "score_180")
+        on = vcfg["enabled"]
+        announce("One hundred and eighty!" if on else "", True, "score_180",
+                 clips.pick({"kind": "score", "total": 180}) if on else ())
 
     def log_result(kind, extra=None):
         try:
@@ -541,6 +549,9 @@ def cmd_play(args):
         if t == "calibrated":
             recalibrated(str(a.get("cam", "")))
             return
+        if t in ("announcer", "each_dart"):       # Settings > Sound
+            clips.choose(t, a.get("v"))
+            return
         if t == "test_flash":
             test_flash()
             return
@@ -589,6 +600,7 @@ def cmd_play(args):
     def web_state():
         common = {"log": logbuf.for_web(40), "health": monitor.for_web() if monitor else None,
                   "update_note": UPDATE.get("note", ""), "calls": calls, "web_voice": bool(vcfg["enabled"]) and vout != "computer",
+                  "announcer": "mine" if clips.on else "computer", "each_dart": clips.each_dart, "sounds": len(clips.have),
                   "can_calibrate": bool(cams), "uncalibrated": [c.name for c in cams if c.name not in cals],
                   "can_setup": camsetup is not None, "no_cameras": not cams, "setup_note": setup_note,
                   "ready": ready(), "not_ready": "" if ready() else not_ready_reason(),
@@ -626,7 +638,8 @@ def cmd_play(args):
                 version, cfg, calibrated=list(cals), monitor=monitor, max_lines=n,
                 extra={"speed now": pace.speeds(cams), "screen": screen}))
             web.set_recordings(cfg["record_dir"], rec.dir if rec else None, save_what)
-            web.set_storage({"config": args.config, "max_mb": rcfg.get("max_mb", 2000),
+            web.set_clips(clips)
+            web.set_storage({"config": args.config, "sounds": clips.folder, "max_mb": rcfg.get("max_mb", 2000),
                              "testset_mb": rcfg.get("testset_mb", 0)})
             print(f"\nScoreboard / remote: open  {url}  on a phone, iPad or TV (same Wi-Fi)\n")
     headless = args.headless

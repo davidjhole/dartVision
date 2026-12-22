@@ -6,8 +6,8 @@ finished turn's score ("One hundred and eighty!"), "Bust", "Game shot", and "Dav
 40" at the start of a turn on a finish.
 
 Every call has a sound name as well as its words (sound_name(ev): "dart_T20", "score_140",
-"bust" ...). A set of recorded announcer clips can later be matched to those names and played
-instead of the computer voice, falling back to the words when there's no clip for a call.
+"bust" ...). Your own recorded announcer clips (clips.py) are played instead of the computer
+voice, falling back to the words when there's no clip for a call.
 
 Speaker says it out loud on this computer (macOS `say`, Linux / Pi `espeak-ng` or `espeak`,
 Windows' built-in voice), one phrase at a time in the background. Through the Pi's HDMI the
@@ -89,7 +89,7 @@ def phrase(ev):
 
 
 def sound_name(ev):
-    """A short fixed name for each call, for matching recorded announcer clips to it later:
+    """A short fixed name for each call, so what was called can be told apart from its words:
     dart_T20 / dart_DB / dart_MISS (or points_60 in points style), score_140, no_score, bust,
     require_40, game_on, game_shot_leg, game_shot_match, win_leg, win_match."""
     k = ev["kind"]
@@ -185,7 +185,7 @@ class TurnWatcher:
                 # a new win, or a dart of the winning turn corrected (still a win): call it (again)
                 self.win_said[leg] = tuple(game.turn)
                 out.append({"kind": "win", "player": game.leg_winner, "match": bool(game.match_winner),
-                            "x01": isinstance(game, X01)})
+                            "x01": isinstance(game, X01), "leg": leg + 1})
         else:
             self.win_said.pop(leg, None)      # a correction took the win back: call it again if re-won
         if not game.leg_winner and not game.turn and isinstance(game, X01):
@@ -248,36 +248,52 @@ def find_engine(name="auto"):
     return None
 
 
+def find_player():
+    """The command that plays a WAV file on this computer, as a function path -> argv list, or None."""
+    if sys.platform.startswith("win"):
+        return lambda p: ["powershell", "-NoProfile", "-Command",
+                          "(New-Object Media.SoundPlayer '" + p.replace("'", "''") + "').PlaySync()"]
+    for name, args in (("afplay", []), ("aplay", ["-q"]), ("pw-play", []), ("paplay", [])):
+        if shutil.which(name):
+            return lambda p: [name, *args, p]
+    return None
+
+
 class Speaker:
-    """Says phrases one at a time in a background thread, so the game never waits for it.
+    """Says phrases one at a time in a background thread, so the game never waits for it. A phrase
+    can come with recorded clips to play instead; the words are said if they can't be played.
 
     espeak (Linux / Raspberry Pi) is kept running and sent each phrase as a line, so it doesn't
     have to start up (load its voice, open the sound card) for every call."""
 
-    def __init__(self, engine="auto", runner=None, warm=True):
+    def __init__(self, engine="auto", runner=None, warm=True, player="auto"):
         self.cmd = find_engine(engine)
+        self.play = None if engine in ("off", "none", None, False) else find_player() if player == "auto" else player
         self.runner = runner or (lambda argv: subprocess.run(argv, stdout=subprocess.DEVNULL,
                                                              stderr=subprocess.DEVNULL, timeout=20))
         self.stream = None if runner or not warm else getattr(self.cmd, "stream", None)
         self.proc = None
         self.mode = "warm" if self.stream else "start per call"
+        self.clip_warned = False
         self.q = queue.Queue()
-        if self.cmd:
+        if self.cmd or self.play:
             threading.Thread(target=self._run, daemon=True).start()
 
     @property
     def available(self):
         return self.cmd is not None
 
-    def say(self, text):
-        if self.cmd and text:
+    def say(self, text, clips=()):
+        """clips: WAV files that say it, played in order instead of the computer voice."""
+        clips = list(clips) if self.play else []
+        if text and (self.cmd or clips):
             # a long queue means it's fallen behind: skip the stale calls
             while self.q.qsize() > 2:
                 try:
                     self.q.get_nowait()
                 except queue.Empty:
                     break
-            self.q.put(text)
+            self.q.put((text, clips))
 
     def _send_warm(self, text):
         """Hand a line to the running espeak. False if it can't be (then start one per call)."""
@@ -297,9 +313,40 @@ class Speaker:
                 self.proc = None
         return False
 
+    def _hush(self):
+        """Let the running espeak finish its words and close, so a clip doesn't talk over it or find
+        the sound card taken. The next spoken call starts it again."""
+        p, self.proc = self.proc, None
+        if p is None:
+            return
+        try:
+            p.stdin.close()
+            p.wait(timeout=10)
+        except Exception:  # noqa
+            p.kill()
+
+    def _play_clips(self, clips):
+        """True once they've been played (or some were: saying it all again would be worse)."""
+        self._hush()
+        for i, c in enumerate(clips):
+            r = self.runner(self.play(c))
+            if getattr(r, "returncode", 0):
+                if not self.clip_warned:
+                    print("voice: couldn't play an announcer sound on this computer - using the computer voice")
+                    self.clip_warned = True
+                return i > 0
+        return True
+
     def _run(self):
         while True:
-            t = self.q.get()
+            t, clips = self.q.get()
+            try:
+                if clips and self._play_clips(clips):
+                    continue
+            except Exception:  # noqa - say it instead
+                pass
+            if not self.cmd:
+                continue
             try:
                 if self.stream and self._send_warm(t):
                     continue

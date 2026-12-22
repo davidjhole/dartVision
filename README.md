@@ -154,8 +154,16 @@ Each dart is called as it lands too ("Treble twenty", "Double sixteen", "Five", 
 then the turn's score after the third. A dart that busts or wins isn't called on its own: "Bust" or
 "Game shot" says it. `voice: each_dart:` in `config.yaml` chooses `segment` (that), `points`
 ("Sixty") or `off` (turn scores only). Every call also has a fixed sound name (`dart_T20`,
-`score_140`, `bust`, `require_40`, `game_shot_leg` ... see `sound_name` in `dartvision/caller.py`),
-ready for recorded announcer clips to be played in place of the computer voice later.
+`score_140`, `bust`, `require_40`, `game_shot_leg` ... see `sound_name` in `dartvision/caller.py`).
+
+**Your own announcer sounds**: in **Settings > Announcer sounds** tap **Add sounds** and pick your WAV files, as
+many as you like in one go. Name them by what they say: `0.wav` to `180.wav`, `gameon.wav`, `gameshot.wav`
+(`1st.wav`, `2nd.wav` ... for a particular leg, `gameshotmatch.wav` for the match), `bust.wav`, `yourequire.wav`
+(followed by the number), and `miss`, `double`, `treble`, `bullseye`, `outerbull` for "Treble twenty" style dart
+calls. The screen shows what's there and what's missing; the computer voice says any call without a clip. They
+play on the phone / TV page with its voice on, or else on the computer itself (on a Pi with `aplay`, already on
+Raspberry Pi OS). They're kept in the `sounds/` folder on the computer and never uploaded to GitHub.
+**Settings > Sound** also switches between your sounds and the computer voice, and how each dart is called.
 
 A **180** flashes the screen and the web page. It can flash the light too, set in `lights:` in
 `config.yaml`:
