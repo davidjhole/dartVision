@@ -3,6 +3,16 @@
 Newest first. The update checker shows the section for the version you're updating to.
 
 ## Unreleased
+- **Test the scoring** (Settings, under Accuracy): scores the saved test darts again with the version that's
+  running. It shows how many come out right, which darts are fixed or broken since the last version tested,
+  with their pictures, and how each version did over time. No terminal needed.
+- **A permanent test set for improving the scoring** (`recordings/testset/`): every dart it got wrong and a
+  few it read right for each score are kept for good, up to 1 GB on top of the 2 GB of recordings. It fills
+  itself while you play, and picks up the darts already saved the first time it starts. `record: testset_mb:`
+  changes the size.
+- **`replay` scores saved darts exactly like a game does.** It had its own copy of the scoring, which missed
+  the newer rule for darts outside the double. With no folder given it runs the test set, says which darts are
+  fixed or broken compared with the game, and `--save` / `--against` compare two versions or settings.
 - **Storage screen** (Settings > Storage): how full the SD card is, and what dartvision has saved on it: throw
   pictures, games, results, calibration and the program itself. Tap one for its files, newest or biggest
   first, and a session for its darts. It only looks: nothing can be deleted there.

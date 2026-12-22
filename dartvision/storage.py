@@ -100,7 +100,7 @@ def summary(rec_root="recordings", config="config.yaml", calib="calib", max_mb=0
     games = _Kind("games", "Games", "")
     legs = _Kind("results", "Leg results", "Who won each leg and match. Kept for good.")
     setup = _Kind("setup", "Calibration and settings", "Kept for good.")
-    other = _Kind("other", "Other files in recordings", "Not used by dartvision.")
+    other = _Kind("other", "Other files in recordings", "Small lists, and files dartvision doesn't use.")
     darts = 0
     for n in _names(rec_root):
         p = os.path.join(rec_root, n)
@@ -110,6 +110,9 @@ def summary(rec_root="recordings", config="config.yaml", calib="calib", max_mb=0
             pics.add(seen, p, detail=f"{k} dart{'' if k == 1 else 's'}", sessions=True)
         elif n == "testset":
             for t in _names(p):
+                if t == "tests.json":            # Settings > Test the scoring: a small list of results
+                    other.add(seen, os.path.join(p, t), title="Scoring test results")
+                    continue
                 test.add(seen, os.path.join(p, t), detail=_dart(_json(os.path.join(p, t, "meta.json"))))
         elif n == "games":
             for g in _names(p):
