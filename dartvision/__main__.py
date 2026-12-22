@@ -365,6 +365,8 @@ def cmd_play(args):
             status = not_ready_reason()
             print(status)
             return
+        if scoring_test:
+            scoring_test.stop()              # the game needs the computer to itself
         game = menu.new_game()
         screen, status, marks, turn_recs, last = "play", f"{game.player} to throw", [], [], {}
         started = time.strftime("%Y-%m-%d %H:%M:%S")
@@ -546,6 +548,14 @@ def cmd_play(args):
         if t in ("restart", "reboot"):
             restart_or_reboot(t)
             return
+        if t == "test_start":
+            if screen == "menu" and scoring_test:
+                scoring_test.start()
+            return
+        if t == "test_stop":
+            if scoring_test:
+                scoring_test.stop()
+            return
         if screen == "menu":
             if menu.act(a) == "start":
                 start_game()
@@ -612,6 +622,7 @@ def cmd_play(args):
     camsetup, setup_scan, setup_note = None, False, ""
     want = None                     # "restart" / "exit": leave the loop (settings page buttons)
     version = ver.full()
+    scoring_test = None             # Settings > Test the scoring
     if not args.no_web:
         from . import web
         url = web.start(args.port)
@@ -625,6 +636,10 @@ def cmd_play(args):
                 version, cfg, calibrated=list(cals), monitor=monitor, max_lines=n,
                 extra={"speed now": pace.speeds(cams), "screen": screen}))
             web.set_recordings(cfg["record_dir"], rec.dir if rec else None, save_what)
+            from .recorder import TESTSET
+            from .replay import ScoringTest
+            scoring_test = ScoringTest(os.path.join(cfg["record_dir"], TESTSET), cfg["detection"], version)
+            web.set_scoring_test(scoring_test)
             print(f"\nScoreboard / remote: open  {url}  on a phone, iPad or TV (same Wi-Fi)\n")
     headless = args.headless
     if headless:

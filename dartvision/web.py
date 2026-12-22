@@ -29,6 +29,7 @@ _calib = {"h": None}
 _camsetup = {"h": None}
 _report = {"fn": None}
 _rec = {"root": None, "current": None, "save": "all"}
+_test = {"h": None}
 
 
 def set_report(fn):
@@ -47,6 +48,12 @@ def set_recordings(root, current=None, save="all"):
     /rec/wires?id=...&cam=... (that camera's calibration, drawn over its picture).
     current: this session's folder (or None)."""
     _rec.update(root=root, current=current, save=save)
+
+
+def set_scoring_test(t):
+    """Settings > Test the scoring (replay.ScoringTest): its state is served at /rec/test. The page
+    starts and stops it with the test_start / test_stop actions."""
+    _test["h"] = t
 
 
 def set_camsetup(c):
@@ -185,6 +192,9 @@ class _Handler(BaseHTTPRequestHandler):
             return self._json(404, {"ok": False, "error": "recordings aren't available"})
         if u.path == "/rec/accuracy":
             return self._json(200, {**recorder.accuracy(root, _rec["current"]), "save": _rec["save"]})
+        if u.path == "/rec/test":
+            t = _test["h"]
+            return self._json(200, t.state()) if t else self._json(404, {"ok": False, "error": "not available"})
         if u.path == "/rec/pic":
             q = parse_qs(u.query)
             got = recorder.picture(root, q.get("id", [""])[0], q.get("cam", [""])[0], q.get("which", ["after"])[0])
@@ -431,6 +441,21 @@ padding:max(12px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) 
 .adjbox{position:relative;overflow:hidden;background:#0d0f10;border-radius:10px;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
 #adjin{position:absolute} #adjimg{position:absolute;left:0;top:0;width:100%;height:100%;transform-origin:0 0;opacity:.75;pointer-events:none}
 #adjsvg{position:absolute;inset:0;pointer-events:none} #adjsvg svg{width:100%;height:100%;max-width:none}
+#tsto{position:fixed;inset:0;z-index:5;background:var(--bg);display:flex;flex-direction:column;gap:10px;
+padding:max(12px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}
+#tsto h2{margin:0;flex:1} #tsto .small{color:var(--muted)}
+.tsbody{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:12px}
+#tsleft{display:flex;flex-direction:column;gap:12px;flex:none}
+#tsleft>button{background:var(--card)} #tsleft>.start{margin:0;font-size:18px;padding:14px;background:var(--good)}
+.tscard{background:var(--panel);border-radius:14px;padding:14px}
+.tsbig{font-size:38px;font-weight:900;line-height:1.1;margin-bottom:4px}
+.tsbar{height:14px;border-radius:7px;background:var(--card);overflow:hidden;margin:12px 0 8px} .tsbar i{display:block;height:100%;background:var(--good)}
+.tschips{display:flex;gap:8px;margin-top:10px} .tschips div{flex:1;background:var(--card);border-radius:10px;padding:8px 10px;font-size:14px;color:var(--muted)}
+.tschips b{display:block;font-size:22px}
+.tsover{display:grid;grid-template-columns:auto 1fr auto;gap:5px 12px;align-items:center;font-size:15px;margin:8px 0}
+.tsover i{display:block;height:10px;border-radius:5px;background:#4a5157;min-width:3px} .tsover i.now{background:var(--good)}
+#tslist{max-height:34vh;overflow:auto;margin-bottom:10px}
+@media(min-aspect-ratio:1/1){.tsbody{flex-direction:row;overflow:hidden} #tsleft{flex:0 0 38%;overflow:auto} #tsright{flex:1;min-width:0;overflow:auto}}
 .scams{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;margin:10px 0}
 .scam{background:var(--panel);border-radius:14px;padding:10px;border:2px solid transparent}
 .scam.on{border-color:var(--good)}
@@ -471,6 +496,7 @@ font-weight:900;font-size:min(40vw,60vh);color:var(--accent);border:24px solid v
   <div class="opt"><span>This game session</span><b id="accthis" style="color:var(--text)">-</b></div>
   <div class="opt"><span>All saved darts</span><b id="accall" style="color:var(--text)">-</b></div>
   <button class="calbtn" id="accbtn" onclick="openAcc()">Darts it got wrong</button>
+  <button class="calbtn hidden" id="tstbtn" onclick="openTest()">Test the scoring</button>
   <div class="sub">Sound</div>
   <div class="opt"><span>Caller's voice on this phone / screen</span><button class="vbtn" onclick="toggleVoice()">Voice off</button></div>
   <div class="sub">Light</div>
@@ -553,6 +579,10 @@ font-weight:900;font-size:min(40vw,60vh);color:var(--accent);border:24px solid v
   <div class="row"><h2>Darts it got wrong</h2><button onclick="closeAcc()">Close</button></div>
   <div class="small">Newest first. Tap one to see what each camera saw. Red ring: where that camera put the tip.</div>
   <div class="accbody"><div id="accview"></div><div id="acclist"></div></div></div>
+<div id="tsto" class="hidden">
+  <div class="row"><h2>Test the scoring</h2><button onclick="closeTest()">Close</button></div>
+  <div class="small">Scores your saved darts again with this version, to see if it's getting better. Nothing is changed or deleted.</div>
+  <div class="tsbody"><div id="tsleft"></div><div id="tsright"></div></div></div>
 <div id="cmpo" class="hidden">
   <div class="row"><h2>Compare cameras</h2><button onclick="loadCmp()">Refresh</button><button onclick="closeCmp()">Close</button></div>
   <div class="small">Take the darts out first. White: the real board. Coloured: where each camera thinks the double and treble rings are.</div>
@@ -604,7 +634,7 @@ function boardSVG(marks){const R=[6.35,15.9,99,107,162,170];let s='';
  (marks||[]).forEach(m=>{s+=`<circle cx="${m.x}" cy="${-m.y}" r="9" fill="${col[m.i%3]}" stroke="#111" stroke-width="2"/>`});
  return s}
 let setOpen=false;
-function openSettings(){setOpen=true;render();scrollTo(0,0);loadAcc()}
+function openSettings(){setOpen=true;render();scrollTo(0,0);loadAcc();loadTest()}
 let ACC=null, accSel=null, accCam='', accWhich='after', accWires=true;
 async function loadAcc(){try{const r=await fetch('/rec/accuracy',{cache:'no-store'});if(!r.ok)throw 0;ACC=await r.json()}catch(e){ACC=null}renderAcc()}
 function accText(c,mode){if(!c||!c.saved)return 'nothing saved yet';
@@ -646,10 +676,58 @@ function renderAccList(){const W=(ACC&&ACC.wrong)||[];
 const CAMC=['#3ca0ff','#ffc800','#ff5ac8','#5ad25a','#ff8a3c','#b48cff'];
 function camCol(n,all){const m=/(\d+)$/.exec(n);return CAMC[(m?m[1]-1:Math.max(0,all.indexOf(n)))%CAMC.length]||CAMC[0]}
 function camDot(n,all){return `<i class="dot" style="background:${camCol(n,all)}"></i>`}
-async function drawWires(w,cam,img){try{const r=await fetch(`/rec/wires?id=${encodeURIComponent(w.id)}&cam=${encodeURIComponent(cam)}`);const j=await r.json();
-  const s=$('accwires');if(!s||$('accimg')!==img||!j.lines)return;const W=img.naturalWidth,H=img.naturalHeight,c=camCol(cam,w.cams);
+async function drawWires(w,cam,img,into='accwires'){try{const r=await fetch(`/rec/wires?id=${encodeURIComponent(w.id)}&cam=${encodeURIComponent(cam)}`);const j=await r.json();
+  const s=$(into);if(!s||!img.isConnected||!j.lines)return;const W=img.naturalWidth,H=img.naturalHeight,c=camCol(cam,w.cams);
   s.setAttribute('viewBox',`0 0 ${W} ${H}`);
   s.innerHTML=j.lines.map(l=>`<polyline points="${l.map(p=>p.join(',')).join(' ')}" fill="none" stroke="${c}" stroke-width="${W/500}"/>`).join('')}catch(e){}}
+// ---- Test the scoring: the saved test darts scored again by this version
+let TS=null,tsTab='',tsSel=null,tsCam='',tsWhich='after',tsT=0,tsWait=0;
+const tsOpen=()=>!$('tsto').classList.contains('hidden');
+async function loadTest(){clearTimeout(tsT);let ok=false;
+ try{const r=await fetch('/rec/test',{cache:'no-store'});if(r.ok||r.status===404){TS=r.ok?await r.json():null;ok=true}}catch(e){}
+ $('tstbtn').classList.toggle('hidden',!TS);
+ if(TS&&TS.running)tsWait=0;
+ if(tsOpen()){if(ok)renderTest();if(!ok||TS&&TS.running||tsWait-->0)tsT=setTimeout(loadTest,1000)}}
+function openTest(){$('tsto').classList.remove('hidden');document.documentElement.style.overflow='hidden';tsTab='';tsSel=null;loadTest()}
+function closeTest(){$('tsto').classList.add('hidden');document.documentElement.style.overflow='';clearTimeout(tsT)}
+function tsGo(b){b.disabled=true;tsTab='';tsSel=null;tsWait=4;act({type:'test_start'});clearTimeout(tsT);tsT=setTimeout(loadTest,400)}
+function tsStop(b){b.disabled=true;b.textContent='Stopping...';act({type:'test_stop'})}
+function tsLeft(s){return s==null?'':s>90?` About ${Math.round(s/60)} minutes left.`:s>45?' About a minute left.':' Nearly done.'}
+const tsWas=d=>d.true==='FALSE'?'No dart':d.true, tsNow=d=>d.now==='?'?"can't read it":d.now==='nothing'?'sees no dart':'reads '+(d.now==='MISS'?'miss':d.now);
+function renderTest(){const L=$('tsleft'),R=$('tsright'),r=TS&&TS.result;
+ if(TS&&TS.running){R.innerHTML='';L.innerHTML=`<div class="tscard"><div class="tsbig">${TS.done} of ${TS.total}</div><div class="tsbar"><i style="width:${100*TS.done/TS.total}%"></i></div>
+  <div class="small">${TS.right} right so far.${tsLeft(TS.left_s)} You can close this and come back. Starting a game stops it.</div></div><button onclick="tsStop(this)">Stop</button>`;return}
+ const err=TS&&TS.error?`<div class="warn">${esc(TS.error)}</div>`:'',n=TS?TS.saved:0;
+ if(!r){R.innerHTML='';L.innerHTML=err+`<div class="tscard">${n?`<div class="tsbig">${n} dart${n===1?'':'s'}</div><div class="small">saved to test with. The more you play, and correct, the better the test.</div>`
+  :'No darts saved to test with yet. Play a game and correct any dart it gets wrong.'}</div>${n?'<button class="start" onclick="tsGo(this)">Start the test</button>':''}`;return}
+ const chip=(k,c,w)=>`<div><b style="color:${k?c:'var(--text)'}">${k} ${w}</b>since ${esc(r.since)}</div>`;
+ L.innerHTML=err+`<div class="tscard"><div class="tsbig">${r.right} of ${r.total} right</div>
+  <div class="small">${(100*r.right/Math.max(1,r.total)).toFixed(1)}%. Lower than in a game, because this set keeps every dart it got wrong. Tested ${esc(r.time.slice(8,10)+'/'+r.time.slice(5,7)+r.time.slice(10))} on ${esc(r.version)}.</div>
+  <div class="tschips">${chip(r.fixed,'var(--good)','fixed')}${chip(r.broken,'var(--bad)','broken')}</div></div>
+  ${r.over.length?`<div class="tscard"><b>Over time</b><div class="tsover">${r.over.map((o,i)=>`<span>${esc(o.name)}</span><i class="${i===r.over.length-1?'now':''}" style="width:${o.pct}%"></i><b>${o.pct.toFixed(1)}%</b>`).join('')}</div>
+  <div class="small">On the ${r.same} darts that all of these were tested on.</div></div>`:''}
+  <button class="start" onclick="tsGo(this)">Test again</button><button onclick="tsCopy()">Copy results</button><div class="small" id="tsmsg"></div><textarea id="tscopy" class="hidden" style="width:100%;height:120px" readonly></textarea>`;
+ tsDarts()}
+function tsDarts(){const r=TS.result,by=k=>r.darts.filter(d=>d.is===k),T=[['broken','Broken'],['wrong','Still wrong'],['fixed','Fixed']];
+ if(!tsTab)tsTab=(T.find(t=>by(t[0]).length)||T[1])[0];
+ const D=by(tsTab);if(!D.some(d=>d.id===tsSel)){tsSel=D.length?D[0].id:null;tsWhich='after';tsCam=''}
+ const top=$('tslist')?$('tslist').scrollTop:0,d=D.find(x=>x.id===tsSel);
+ if(d&&!d.cams.includes(tsCam))tsCam=d.cams[0]||'';
+ const tip=d&&d.tips[tsCam],id=d&&'testset/'+d.id;
+ $('tsright').innerHTML=`<div class="tabs">${T.map(t=>`<button class="${t[0]===tsTab?'on':''}" onclick="tsTab='${t[0]}';tsSel=null;tsDarts()">${t[1]} ${by(t[0]).length}</button>`).join('')}</div>
+  <div id="tslist">${D.map(x=>`<div class="accrow${x.id===tsSel?' on':''}" onclick="tsSel='${esc(x.id)}';tsDarts()"><b>${esc(tsWas(x))}</b> now ${esc(tsNow(x))}<span class="small" style="margin-left:auto">${x.id.slice(12,14)}/${x.id.slice(10,12)}</span></div>`).join('')||'<div class="small">none</div>'}</div>
+  ${d&&tsCam?`<div class="tabs">${d.cams.map((c,j)=>`<button class="${c===tsCam?'on':''}" onclick="tsCam=TS.result.darts.find(x=>x.id===tsSel).cams[${j}];tsDarts()">${camDot(c,d.cams)}${esc(c)}</button>`).join('')}
+  <button class="${tsWhich==='before'?'on':''}" onclick="tsWhich='before';tsDarts()">Before</button><button class="${tsWhich==='after'?'on':''}" onclick="tsWhich='after';tsDarts()">After</button></div>
+  <div class="accpics"><img id="tsimg" src="/rec/pic?id=${encodeURIComponent(id)}&cam=${encodeURIComponent(tsCam)}&which=${tsWhich}"><svg class="accsvg" id="tswires"></svg>${tip&&tsWhich==='after'?'<div class="acctip" id="tstip"></div>':''}</div>
+  <div class="small" style="margin-top:6px">${tip?'Red ring: where this camera puts the tip now.':"This camera isn't used for the score now."}</div>`:''}`;
+ $('tslist').scrollTop=top;
+ const img=$('tsimg');if(img)img.onload=()=>{drawWires({id,cams:d.cams},tsCam,img,'tswires');const t=$('tstip');if(t){t.style.left=100*tip[0]/img.naturalWidth+'%';t.style.top=100*tip[1]/img.naturalHeight+'%'}}}
+function tsCopy(){const r=TS.result,line=d=>`${d.is}: ${d.id} really ${d.true==='FALSE'?'no dart':d.true}, now ${d.now}, in the game ${d.then}`;
+ const t=[`dartvision scoring test, ${r.version}, ${r.time}`,`${r.right} of ${r.total} right; ${r.fixed} fixed, ${r.broken} broken since ${r.since}`,
+  `on the same ${r.same} darts: `+r.over.map(o=>`${o.name} ${o.pct}%`).join(', '),...r.darts.map(line)].join('\n');
+ const box=$('tscopy'),msg=$('tsmsg');box.value=t;box.classList.remove('hidden');box.focus();box.select();try{box.setSelectionRange(0,t.length)}catch(e){}
+ let ok=false;try{ok=document.execCommand('copy')}catch(e){}
+ if(ok)box.classList.add('hidden');msg.textContent=ok?'Copied - paste it into the chat with Claude':'Your browser blocked copying: the text is selected below - use Copy'}
 // The board from above, in mm (y up on the board, down on the screen)
 const BR=[6.35,15.9,99,107,162,170],SEC=[20,1,18,4,13,6,10,15,2,17,3,19,7,16,8,11,14,9,12,5];
 function boardPt(r,deg){const t=deg*Math.PI/180;return [r*Math.cos(t),-r*Math.sin(t)]}

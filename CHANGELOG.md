@@ -3,6 +3,9 @@
 Newest first. The update checker shows the section for the version you're updating to.
 
 ## Unreleased
+- **Test the scoring** (Settings, under Accuracy): scores the saved test darts again with the version that's
+  running. It shows how many come out right, which darts are fixed or broken since the last version tested,
+  with their pictures, and how each version did over time. No terminal needed.
 - **A permanent test set for improving the scoring** (`recordings/testset/`): every dart it got wrong and a
   few it read right for each score are kept for good, up to 1 GB on top of the 2 GB of recordings. It fills
   itself while you play, and picks up the darts already saved the first time it starts. `record: testset_mb:`

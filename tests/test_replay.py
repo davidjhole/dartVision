@@ -3,15 +3,18 @@ import json
 import os
 import shutil
 import sys
+import threading
+import time
+import urllib.request
 
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.dirname(__file__))
-from dartvision import replay  # noqa: E402
+from dartvision import replay, web  # noqa: E402
 from dartvision.config import DEFAULT, save_calibration  # noqa: E402
 from dartvision.detect import ThrowTracker  # noqa: E402
-from dartvision.recorder import RIGHT_EACH, Recorder, accept_if_unlabelled, set_label  # noqa: E402
+from dartvision.recorder import RIGHT_EACH, Recorder, accept_if_unlabelled, picture, set_label  # noqa: E402
 from synth import render_view  # noqa: E402
 
 DET = DEFAULT["detection"]
@@ -139,3 +142,95 @@ def test_what_counts_as_right():
             {"id": "c", "now": "S1", "true": None}]
     fixed, broken = replay.compare(rows, {"a": "S1", "b": "S20", "c": "S2"})
     assert [r["id"] for r in fixed] == ["a"] and [r["id"] for r in broken] == ["b"]
+
+
+# ------------------------------------------------------------ Settings > Test the scoring
+def _saved(tmp_path, darts):
+    """A test set without real pictures: [(id number, true, read in the game)]."""
+    folder = tmp_path / "rec" / "testset"
+    for i, true, then in darts:
+        d = folder / f"throw_20261221_200000_{i:04d}"
+        d.mkdir(parents=True)
+        (d / "cam1_after.jpg").write_bytes(b"x")
+        (d / "meta.json").write_text(json.dumps({"true_label": true, "label": then}))
+    return str(folder)
+
+
+def _finish(t):
+    end = time.time() + 20
+    while t.running and time.time() < end:
+        time.sleep(0.01)
+    assert not t.running
+
+
+def _reads(monkeypatch, now, wait=None):
+    """Make scoring a saved dart give now[its number]."""
+    def run(sessions, det, each=None):
+        rows = []
+        for d in sorted(os.listdir(sessions[0])):
+            if d.startswith("throw_") and int(d[-4:]) in now:
+                m = json.loads(open(os.path.join(sessions[0], d, "meta.json")).read())
+                rows.append({"id": d, "now": now[int(d[-4:])], "then": m["label"], "true": m["true_label"],
+                             "tips": {"cam1": [1, 2]}})
+                if wait:
+                    wait.wait(5)
+                each(rows[-1])
+        return rows
+    monkeypatch.setattr(replay, "run", run)
+
+
+def test_scoring_test_compares_versions_on_the_same_darts(tmp_path, monkeypatch):
+    folder = _saved(tmp_path, [(1, "T20", "T20"), (2, "S20", "S1"), (3, "FALSE", "D5"), (4, "D16", "MISS")])
+    a = replay.ScoringTest(folder, DET, "v0.1.57 (abc, 21 Dec 2026)")
+    assert a.state()["result"] is None and a.state()["saved"] == 4
+    _reads(monkeypatch, {1: "T20", 2: "S20", 3: "D5"})
+    assert a.start()
+    _finish(a)
+    r = a.state()["result"]
+    assert (r["right"], r["total"], r["fixed"], r["broken"], r["since"]) == (2, 3, 1, 0, "the game")
+    b = replay.ScoringTest(folder, DET, "v0.1.58 (def, 22 Dec 2026)")      # a new version, and one more dart
+    _reads(monkeypatch, {1: "S20", 2: "S20", 3: "nothing", 4: "MISS"})
+    for _ in range(2):                           # doing it twice doesn't count as two versions
+        assert b.start()
+        _finish(b)
+    r = b.state()["result"]
+    assert (r["right"], r["total"], r["fixed"], r["broken"], r["since"]) == (2, 4, 1, 1, "v0.1.57")
+    assert {d["id"][-1]: d["is"] for d in r["darts"]} == {"1": "broken", "3": "fixed", "4": "wrong"}
+    assert r["same"] == 3 and [(o["name"], o["pct"]) for o in r["over"]] == \
+        [("In the game", 33.3), ("v0.1.57", 66.7), ("v0.1.58", 66.7)]
+
+
+def test_scoring_test_can_be_stopped_and_says_what_went_wrong(tmp_path, monkeypatch):
+    folder = _saved(tmp_path, [(1, "T20", "T20"), (2, "S20", "S1")])
+    t = replay.ScoringTest(folder, DET, "v1")
+    go = threading.Event()
+    _reads(monkeypatch, {1: "T20", 2: "S20"}, go)
+    assert t.start() and not t.start()           # only one at a time
+    assert t.state()["running"] and t.state()["total"] == 2
+    t.stop(); go.set()
+    _finish(t)
+    assert t.state()["result"] is None and not t.state()["error"]
+    monkeypatch.setattr(replay, "run", lambda *a: [])
+    t.start(); _finish(t)
+    assert "didn't finish" in t.state()["error"]
+    assert not replay.ScoringTest(str(tmp_path / "none"), DET, "v1").start()
+
+
+def test_scoring_test_over_the_web(tmp_path):
+    rec = recorder(tmp_path)
+    throw(rec, "S1", "S20")
+    name = os.listdir(tmp_path / "rec" / "testset")[0]
+    root = str(tmp_path / "rec")
+    assert picture(root, f"testset/{name}", "cam1")[1] == "image/jpeg"
+    for bad in (f"testset/../{name}", "testset/throw_0001", f"other/{name}"):
+        assert picture(root, bad, "cam1") is None
+    web.set_recordings(root)
+    web.set_scoring_test(replay.ScoringTest(os.path.join(root, "testset"), DET, "v1"))
+    assert web.start(port=0, host="127.0.0.1")
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{web.server.server_address[1]}/rec/test", timeout=5) as r:
+            assert json.loads(r.read())["saved"] == 1
+    finally:
+        web.stop()
+        web.set_recordings(None)
+        web.set_scoring_test(None)

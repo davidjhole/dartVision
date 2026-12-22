@@ -338,6 +338,7 @@ def accept_if_unlabelled(throw_dir):
 # ------------------------------------------------------------------ accuracy read-out (Settings)
 _SESSION = re.compile(r"^session_\d{8}_\d{6}$")
 _THROW = re.compile(r"^throw_\d{4}$")
+_TEST_THROW = re.compile(r"^throw_\d{8}_\d{6}_\d{4}$")
 _CAM = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
 MISREAD = ("corrected", "entered", "undone")
 
@@ -401,7 +402,10 @@ def _throw_dir(root, throw_id, cam):
     """A saved throw's folder, or None. Names are checked, so a request can't reach outside the
     recordings folder."""
     parts = str(throw_id).split("/")
-    if len(parts) != 2 or not _SESSION.match(parts[0]) or not _THROW.match(parts[1]) or not _CAM.match(str(cam)):
+    if len(parts) != 2 or not _CAM.match(str(cam)):
+        return None
+    if not (_SESSION.match(parts[0]) and _THROW.match(parts[1])
+            or parts[0] == TESTSET and _TEST_THROW.match(parts[1])):
         return None
     return os.path.join(root, *parts)
 

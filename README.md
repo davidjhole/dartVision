@@ -181,6 +181,10 @@ sessions are gone through when dartvision starts. It can grow to 1 GB (`record: 
 off); when it's full, right ones make room for wrong ones. A dart nobody corrected counts as right, so
 **correct every wrong dart, even when it doesn't matter to the game**.
 
+**Settings → Test the scoring** scores the test set again with the version that's running, and shows how
+many it gets right, what's fixed or broken since the last version tested, and how each version did on the
+same darts. It runs in the background from the menu; starting a game stops it. The same from a terminal:
+
 ```
 python -m dartvision replay                            # score the test set again, prints accuracy %
 python -m dartvision replay recordings/session_XXXX    # ... or one session
