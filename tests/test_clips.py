@@ -1,6 +1,9 @@
 """Your own announcer sounds: python -m pytest tests/test_clips.py"""
 import json
 import os
+import shutil
+import socket
+import ssl
 import struct
 import sys
 import threading
@@ -12,7 +15,7 @@ import numpy as np
 import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-from dartvision import storage, web  # noqa: E402
+from dartvision import secure, storage, web  # noqa: E402
 from dartvision.caller import Speaker, TurnWatcher  # noqa: E402
 from dartvision.clips import Clips, clip_name, read_wav, tidy  # noqa: E402
 from dartvision.games import X01  # noqa: E402
@@ -149,7 +152,8 @@ def test_the_screen_lists_whats_there_and_missing(clips):
     assert s["count"] == 10
     assert s["have"][0]["note"].startswith("missing 1, 2, 3") and "179" not in s["have"][0]["play"]
     assert {(r["name"], r["warn"]) for r in s["unused"]} == {("179", False), ("3rd", True)}
-    assert [r["name"] for r in s["missing"]] == ["Bust", "You require...", "Miss, Double, Treble, Bullseye, Outer bull"]
+    assert [r["name"] for r in s["missing"]] == [
+        "Bust", "You require...", "Miss", "Double", "Treble", "Bullseye", "Outer bull"]
     assert Clips("nowhere").summary()["count"] == 0
 
 
@@ -222,3 +226,51 @@ def test_storage_counts_them(clips, tmp_path):
     k = {x["key"]: x for x in storage.summary(str(tmp_path / "rec"), sounds=clips.folder, root=str(tmp_path))["kinds"]}
     assert k["sounds"]["items"][0]["title"] == "7 sounds" and k["sounds"]["bytes"] > 0
     assert k["program"]["bytes"] == 0
+
+
+# ---------------------------------------------------------------- recording
+def test_recording_fills_gaps_and_never_replaces_a_file(clips):
+    def row(key):
+        s = clips.summary()
+        return next(r for r in s["have"] + s["missing"] if r.get("key") == key)
+    assert "play" not in row("bust")
+    clips.add("bust.wav", wav(), recorded=True)
+    assert row("bust")["redo"] and row("bust")["note"] == "recorded by you"
+    clips.add("bust.wav", wav(500), recorded=True)             # doing it again is fine
+    with pytest.raises(ValueError):
+        clips.add("gameshot.wav", wav(), recorded=True)
+    assert Clips(clips.folder).recorded == {"bust"}
+    clips.add("bust.wav", wav(600))                            # a file added over it: no longer a recording
+    assert not row("bust")["redo"] and clips.recorded == set()
+    with pytest.raises(ValueError):
+        clips.add("bust.wav", wav(), recorded=True)
+
+
+def test_removing_everything_forgets_recordings(clips):
+    clips.add("miss.wav", wav(), recorded=True)
+    clips.clear()
+    clips.add("miss.wav", wav())
+    assert clips.recorded == set()
+
+
+@pytest.mark.skipif(not shutil.which("openssl"), reason="needs openssl")
+def test_the_secure_page(base, clips, tmp_path):
+    folder = str(tmp_path / "secure")
+    port = web.start_secure(folder, port=0, host="127.0.0.1")
+    assert port
+    first = (tmp_path / "secure" / "cert.pem").read_bytes()
+    assert os.stat(tmp_path / "secure" / "key.pem").st_mode & 0o077 == 0
+    stuck = socket.create_connection(("127.0.0.1", port))      # connects and says nothing: holds nobody up
+    trust = ssl.create_default_context(cafile=os.path.join(folder, "cert.pem"))
+    req = urllib.request.Request(f"https://localhost:{port}/sounds/add?recorded=1&name=bust.wav", data=wav())
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), urllib.request.HTTPSHandler(context=trust))
+    with opener.open(req, timeout=5) as r:
+        assert json.loads(r.read())["ok"]
+    stuck.close()
+    assert clips.recorded == {"bust"} and secure.context(folder)
+    assert (tmp_path / "secure" / "cert.pem").read_bytes() == first       # kept: no new warning each start
+
+
+def test_no_secure_page_without_openssl(tmp_path, monkeypatch):
+    monkeypatch.setattr(shutil, "which", lambda n: None)
+    assert web.start_secure(str(tmp_path / "s"), port=0) == 0

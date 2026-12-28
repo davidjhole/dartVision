@@ -3,6 +3,10 @@
 Newest first. The update checker shows the section for the version you're updating to.
 
 ## Unreleased
+- **Record the missing announcer sounds** (Settings > Announcer sounds): each missing call has a **Record** button,
+  and one button goes through them all. Say it, play it back, keep it or do it again. It never replaces a sound
+  you added as a file. Browsers only allow the microphone on a secure page, so recording opens one
+  (`https://...:8443`) and the browser warns that it isn't private: that's expected.
 - **Your own announcer sounds** (Settings > Announcer sounds): add WAV files named by what they say (`60.wav`,
   `gameon.wav`, `gameshot.wav` ...) and they're played instead of the computer voice, which still says any call
   you have no clip for. **Settings > Sound** switches between the two, and chooses how each dart is called:
