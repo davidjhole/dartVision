@@ -8,6 +8,8 @@ Newest first. The update checker shows the section for the version you're updati
   and one button goes through them all. Say it, play it back, keep it or do it again. It never replaces a sound
   you added as a file. Browsers only allow the microphone on a secure page, so recording opens one
   (`https://...:8443`) and the browser warns that it isn't private: that's expected.
+- **Darts thrown on each player's tile**, under the average: how many they've thrown in this leg, in every game.
+  Misses and bust darts count, Undo takes one off, and it starts again from 0 each leg.
 - **Your own announcer sounds** (Settings > Announcer sounds): add WAV files named by what they say (`60.wav`,
   `gameon.wav`, `gameshot.wav` ...) and they're played instead of the computer voice, which still says any call
   you have no clip for. **Settings > Sound** switches between the two, and chooses how each dart is called:
