@@ -414,6 +414,7 @@ input{font:inherit;flex:1;padding:12px;border-radius:12px;border:1px solid var(-
 .pturn b{color:var(--text);font-size:22px;font-weight:900;margin-left:4px}
 .pname{font-weight:800;font-size:clamp(18px,3vw,30px)}
 .psmall{color:var(--muted);font-size:14px}
+.pdarts{font-weight:700;font-size:16px}
 .pbig{font-weight:900;font-size:clamp(44px,8vw,84px);letter-spacing:-1px;line-height:1.05}
 .pcard.on .pbig{color:var(--accent)}
 .dots span{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--dim);margin-right:5px}
@@ -1084,6 +1085,7 @@ function render(){
  $('pcards').classList.toggle('many',G.players.length>3);
  $('pcards').style.setProperty('--pc',Math.max(1,Math.min(G.players.length,innerWidth>=900?3:2)));
  $('pcards').innerHTML=G.players.map(p=>`<div class="pcard ${p.active?'on':''}"><div class="pname">${esc(p.name)}</div><div class="pbig">${p.big}</div><div class="psmall">${p.small}</div>
+  <div class="pdarts">${p.darts} dart${p.darts===1?'':'s'}</div>
   ${G.legs_to_win>1?'<div class="dots">'+Array.from({length:G.legs_to_win},(_,k)=>`<span class="${k<p.legs?'w':''}"></span>`).join('')+'</div>':''}
   <div class="pturn">${p.active?`Turn <b>${G.total}</b>`:''}</div></div>`).join('');
  const cols=['var(--m0)','var(--m1)','var(--m2)'];

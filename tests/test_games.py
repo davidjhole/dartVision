@@ -272,3 +272,26 @@ def test_every_mode_starts_and_plays_a_turn(name, make):
         big, small = g.card(p)
         assert isinstance(big, str) and isinstance(small, str)
     assert isinstance(g.hint(), str)
+
+
+def test_darts_this_leg_counts_every_dart_and_restarts():
+    g = X01(["A", "B"], 40, legs_to_win=2)
+    assert g.darts_this_leg("A") == g.darts_this_leg("B") == 0
+    throw(g, "MISS", "T20")                      # a miss, then a bust
+    assert g.bust and g.darts_this_leg("A") == 2
+    g.next_player()
+    throw(g, "S1", "S1")
+    g.undo()
+    assert g.darts_this_leg("A") == 2 and g.darts_this_leg("B") == 1
+    g.next_player()
+    assert throw(g, "D20") == "win" and g.darts_this_leg("A") == 3    # still shown while the leg is won
+    g.next_leg()
+    assert g.darts_this_leg("A") == g.darts_this_leg("B") == 0
+
+
+def test_darts_this_leg_when_count_up_runs_out_of_rounds():
+    g = CountUp(["A", "B"])
+    while not g.leg_winner:
+        throw(g, "S1", "S1", "S1")
+        g.next_player()
+    assert g.darts_this_leg("A") == g.darts_this_leg("B") == 24

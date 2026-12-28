@@ -614,7 +614,7 @@ def cmd_play(args):
         return {"screen": "play", "status": status, **common, "game": {
             "title": getattr(game, "mode_title", game.name) +
                      (f"   first to {game.legs_to_win} legs" if game.legs_to_win > 1 else ""),
-            "players": [{"name": p, "big": game.card(p)[0], "small": game.card(p)[1], "legs": game.legs[p],
+            "players": [{"name": p, "darts": game.darts_this_leg(p), "big": game.card(p)[0], "small": game.card(p)[1], "legs": game.legs[p],
                          "active": i == game.cur} for i, p in enumerate(game.players)],
             "player": game.player, "turn": game.turn, "total": sum(x for _, x in game.turn),
             "hint": game.hint(), "bust": game.bust, "leg_winner": game.leg_winner,
