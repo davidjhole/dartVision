@@ -21,6 +21,7 @@ record:                 # the before/after pictures of each throw (to re-run det
   save: all             # all | unknown (only darts it couldn't read, or you corrected / undid) | off
   format: jpg           # jpg: ~2 MB a dart with 4 cameras;  png: ~13 MB a dart
   max_mb: 2000          # the oldest recordings are deleted to stay under this (0 = no limit)
+  testset_mb: 1000      # on top of that: the darts it got wrong + a mix of right ones, never deleted (0 = none)
 update:
   repo: davidjhole/dartVision
   check_on_start: true

@@ -428,6 +428,36 @@ class ThrowTracker:
         out = list(_POOL.map(one, list(g)))
         return {n: r for n, r, _ in out}, {n: e for n, _, e in out}
 
+    def _locate(self, g):
+        """Find the new dart in every camera and combine them.
+        Returns ({camera: reading}, (x, y, cameras_used, method) or None, {camera: seconds})."""
+        def find(n):
+            t0 = time.monotonic()
+            r = find_dart_tip(self.reference[n], g[n], self.calibs[n]["H_inv"], self.roi[n], self.det,
+                              on_board=self.zone.get(n))
+            return n, r, round(time.monotonic() - t0, 3)
+        found = list(_POOL.map(find, [n for n in g if n in self.calibs]))   # the cameras side by side
+        per_cam = {n: r for n, r, _ in found}
+        cam_s = {n: s for n, _, s in found}
+        f = fuse_darts([r for r in per_cam.values() if r.get("ok")], self.det["fuse_tolerance_mm"])
+        miss = fuse_misses(per_cam, f)
+        if miss:
+            for n, r in per_cam.items():
+                was, r["ok"] = r["ok"], n in miss[3]     # the cameras this reading came from
+                if r["ok"]:
+                    r.pop("reason", None)
+                    r.setdefault("tip_mm", list(miss[:2]))
+                elif was:
+                    r["reason"] = "the other cameras agree on somewhere else"
+            f = (*miss[:3], "lines")
+        return per_cam, f, cam_s
+
+    def look_again(self, before, after):
+        """Score a saved throw exactly as a live one: the same steps, from the pictures taken just
+        before and after it landed. Returns the event update() would give."""
+        self.reset(before)
+        return self._decide({n: prep(f) for n, f in after.items()}, after)
+
     def _decide(self, g, raw=None):
         self._de = {}
         m_ref, m_emp = self._masks(g)
@@ -450,29 +480,10 @@ class ThrowTracker:
                 self.reference = dict(g)
                 self.darts_on_board = max(0, self.darts_on_board - 1)
                 return {"type": "REMOVED"}
-        def find(n):
-            t0 = time.monotonic()
-            r = find_dart_tip(self.reference[n], g[n], self.calibs[n]["H_inv"], self.roi[n], self.det,
-                              on_board=self.zone.get(n))
-            return n, r, round(time.monotonic() - t0, 3)
-        found = list(_POOL.map(find, [n for n in g if n in self.calibs]))   # the cameras side by side
-        per_cam = {n: r for n, r, _ in found}
-        cam_s = {n: s for n, _, s in found}
+        per_cam, f, cam_s = self._locate(g)
         masks = {n: np.flatnonzero(m_ref[n]) for n in changed}    # where this dart changed the picture
         self.reference = dict(g)
         good = [r for r in per_cam.values() if r.get("ok")]
-        f = fuse_darts(good, self.det["fuse_tolerance_mm"])
-        miss = fuse_misses(per_cam, f)
-        if miss:
-            for n, r in per_cam.items():
-                was, r["ok"] = r["ok"], n in miss[3]     # the cameras this reading came from
-                if r["ok"]:
-                    r.pop("reason", None)
-                    r.setdefault("tip_mm", list(miss[:2]))
-                elif was:
-                    r["reason"] = "the other cameras agree on somewhere else"
-            f = (*miss[:3], "lines")
-            good = [r for r in per_cam.values() if r["ok"]]
         if not good:
             big = any(r.get("reason", "").startswith("blob too big") for r in per_cam.values())
             if big and all(vs_empty[n] < 3 * self.det["min_dart_px"] for n in g):
