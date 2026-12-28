@@ -3,6 +3,8 @@
 Newest first. The update checker shows the section for the version you're updating to.
 
 ## Unreleased
+- **The screen stays on during a game** on a phone or iPad, also when dartvision is opened from the home screen.
+  Tap the page once after opening it (browsers need that). It can switch off again in the menu, or after 30 minutes with no darts or taps.
 - **Change any announcer sound** (Settings > Announcer sounds): **Change** records over it, swaps its WAV or removes
   it, and **See all** opens every score so you can change just one. **Put the old one back** undoes the last change.
 - **The bullseye is shown as BULL and the outer bull as OB** instead of DB and SB: in the turn, the checkout, "Darts it got wrong" and Storage.

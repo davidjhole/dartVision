@@ -9,6 +9,7 @@ Compare cameras /calib/check, /calib/above?cam=NAME (a JPEG; no cam: every camer
 /calib/measure and /calib/line_up (try a changed calibration: only /calib/save keeps one).
 """
 import atexit
+import base64
 import json
 import os
 import queue
@@ -570,11 +571,13 @@ button.opt{width:100%;padding:12px 14px;text-align:left} .more span+span{color:v
 .scam .nm{font-weight:800}
 .scam label{display:flex;gap:8px;align-items:center;font-weight:800;font-size:17px}
 .scam input[type=checkbox]{width:24px;height:24px}
+#awake{position:fixed;left:0;bottom:0;width:2px;height:2px;opacity:.01;pointer-events:none}
 #flash{position:fixed;inset:0;z-index:9;pointer-events:none;display:flex;align-items:center;justify-content:center;
 font-weight:900;font-size:min(40vw,60vh);color:var(--accent);border:24px solid var(--accent);animation:fl .4s steps(2) infinite}
 @keyframes fl{0%{background:#ffc80055;border-color:var(--accent);color:var(--accent)}50%{background:transparent;border-color:var(--bad);color:var(--bad)}}
 </style></head><body>
 <div id="flash" class="hidden">180</div>
+<video id="awake" src="data:video/mp4;base64,@AWAKE@" playsinline disableremoteplayback x-webkit-airplay="deny" preload="auto" tabindex="-1" aria-hidden="true"></video>
 <div id="menu" class="hidden">
   <div class="row"><h1 style="flex:1">dartvision</h1><button class="vbtn" onclick="toggleVoice()">Voice off</button><button onclick="openSettings()">&#9881; Settings</button></div>
   <div id="needset" class="hidden"><div class="panel" style="width:100%;margin:10px 0">
@@ -1201,7 +1204,31 @@ async function poll(){try{const ac=new AbortController(),to=setTimeout(()=>ac.ab
  if(s.screen==='stopped'){S=s;V=s.v;offline=false;showLost();return}
  const was=offline;offline=false;if(s.v!==V){V=s.v;S=s;calls(s);render();renderLog()}else if(was)renderLog()}
  catch(e){fails++;if(fails>=3&&!offline){offline=true;renderLog()}}
- showLost()}
+ showLost();keepOn()}
+// ---------------------------------------------------------------- keep the screen on during a game
+// Browsers only offer their "stay awake" switch (wakeLock) to a secure page, and this one is plain http.
+// So a blank, silent video plays instead, which a phone or iPad treats as watching something. For Safari
+// to count it, it needs a sound track and must not be muted or have the loop attribute (WebKit,
+// HTMLMediaElement::shouldDisableSleep), so it's wound back by hand. It can only start after a tap: the
+// first tap anywhere unlocks it. Let go in the menu, and when nothing has happened for AWAKE_MIN minutes.
+const AWAKE_MIN=30;
+let akGame='', akMove=Date.now(), akTap=false, akTry=0, akLock=null, akSound=null;
+const akWant=()=>S.screen==='play'&&!document.hidden&&Date.now()-akMove<AWAKE_MIN*60000;
+function akAudio(on){const a=navigator.audioSession;if(!a)return;     // voice off: don't take over the sound
+ if(on){if(akSound===null)akSound=a.type;a.type=voiceOn?'playback':'ambient'}
+ else if(akSound!==null){if(a.type==='ambient')a.type=akSound;akSound=null}}
+function akStop(){$('awake').pause();akAudio(false);if(akLock){akLock.release().catch(()=>{});akLock=null}}
+async function akStart(){akTry=Date.now();
+ if(navigator.wakeLock)try{const l=await navigator.wakeLock.request('screen');if(akLock)akLock.release().catch(()=>{});akLock=l;
+  l.addEventListener('release',()=>{if(akLock===l)akLock=null});if(!akWant())akStop();return}catch(e){}
+ akAudio(true);try{await $('awake').play();akTap=true}catch(e){}
+ if(!akWant())akStop()}
+function keepOn(){const g=S.screen==='play'?JSON.stringify(S.game):'';if(g!==akGame){akGame=g;akMove=Date.now()}
+ const on=!!akLock||!$('awake').paused;
+ if(!akWant()){if(on)akStop()}else if(on){if(!akLock)akAudio(true)}else if(Date.now()-akTry>2000)akStart()}
+addEventListener('click',()=>{akMove=Date.now();if(!akLock&&$('awake').paused&&(!akTap||akWant()))akStart()},true);
+$('awake').addEventListener('timeupdate',()=>{const v=$('awake');if(v.currentTime>v.duration-5)v.currentTime=0});
+document.addEventListener('visibilitychange',()=>{akTry=0;keepOn()});
 // ---------------------------------------------------------------- calibration
 // calPts: [{t: target number, p: [x, y] in camera pixels}]. CAL.targets: 0 = bull, 1-20 = where each
 // sector wire meets the outer edge of the double ring. CAL.default = the usual 5 to ask for.
@@ -1349,3 +1376,10 @@ function setRot(i){const c=SET.cams[i];c.rotate=(c.rotate+90)%360;setDraw(i)}
 function setSave(){act({type:'setup_save',cams:SET.cams.map(c=>({index:c.index,use:!!c.use,rotate:c.rotate}))})}
 updV();setInterval(poll,250);poll().then(fromLink);
 </script></body></html>"""
+
+# A minute of black with a silent sound track, inside the page because Safari won't play a video from a
+# server that can't send part of a file. Made with: ffmpeg -f lavfi -i color=black:s=16x16:r=1
+# -f lavfi -i anullsrc=r=8000:cl=mono -t 60 -c:v libx264 -profile:v baseline -pix_fmt yuv420p -g 5
+# -c:a aac -b:a 8k -movflags +faststart awake.mp4
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "awake.mp4"), "rb") as _f:
+    PAGE = PAGE.replace("@AWAKE@", base64.b64encode(_f.read()).decode())
