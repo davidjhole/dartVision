@@ -163,14 +163,14 @@ def test_the_bullseye_is_shown_as_bull():
     throw(g, "T20", "T20")
     assert g.hint() == "BULL"
     assert throw(g, "DB") == "win" and g.turn[-1] == ("DB", 50)    # still DB inside and in saved games
-    assert shown("DB") == "BULL" and shown("SB") == "25" and shown("D20") == "D20"
+    assert shown("DB") == "BULL" and shown("SB") == "OB" and shown("D20") == "D20"
 
 
-def test_the_outer_bull_is_shown_as_25():
+def test_the_outer_bull_is_shown_as_ob():
     g = X01(["A"], 501)
     g.state["A"]["left"] = 125
     g._snap = dict(g.state["A"])
-    assert g.hint() == "25 T20 D20"
+    assert g.hint() == "OB T20 D20"
     throw(g, "SB")
     assert g.turn[-1] == ("SB", 25) and g.hint() == "T20 D20"
 
