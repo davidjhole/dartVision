@@ -12,6 +12,7 @@ import time
 import cv2
 import numpy as np
 
+from .board import shown
 from .config import calib_path, load_calibration
 
 PNG_FAST = [cv2.IMWRITE_PNG_COMPRESSION, 1]     # bigger files, but several times quicker to write
@@ -272,7 +273,7 @@ def accuracy(root, current=None, limit=40):
                 lines = {n: r["line_mm"] for n, r in (m.get("cams") or {}).items()
                          if isinstance(r, dict) and r.get("ok") and r.get("line_mm")}
                 wrong.append({"lines": lines, "pos": m.get("pos_mm"), "id": f"{name}/{os.path.basename(t)}", "session": name, "time": m.get("time", ""),
-                              "read": m.get("label") or "?", "true": m.get("true_label"),
+                              "read": shown(m.get("label") or "?"), "true": shown(m.get("true_label") or "") or None,
                               "source": m.get("label_source") or "unread", "cams": pics, "tips": tips})
     cur = os.path.basename(current) if current else None
     return {"session": cur, "this": _count(rows.get(cur, [])) if cur else None,

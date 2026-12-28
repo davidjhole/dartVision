@@ -3,6 +3,7 @@
 Newest first. The update checker shows the section for the version you're updating to.
 
 ## Unreleased
+- **The bullseye is shown as BULL** instead of DB: in the turn, the checkout, "Darts it got wrong" and Storage.
 - **Your own announcer sounds** (Settings > Announcer sounds): add WAV files named by what they say (`60.wav`,
   `gameon.wav`, `gameshot.wav` ...) and they're played instead of the computer voice, which still says any call
   you have no clip for. **Settings > Sound** switches between the two, and chooses how each dart is called:

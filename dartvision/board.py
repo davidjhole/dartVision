@@ -60,6 +60,11 @@ def score_at(x, y):
     return f"S{n}", n
 
 
+def shown(text):
+    """Text as the players see it: the bullseye is BULL on screen, and stays DB inside and in saved files."""
+    return re.sub(r"\bDB\b", "BULL", text)
+
+
 def parse_score(text):
     """'T20' -> 60, 'D16' -> 32, 'S5'/'5' -> 5, 'SB'/'25' -> 25, 'DB'/'50'/'BULL' -> 50, 'MISS'/'0' -> 0."""
     t = text.strip().upper()
