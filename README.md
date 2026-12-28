@@ -162,7 +162,10 @@ many as you like in one go. Name them by what they say: `0.wav` to `180.wav`, `g
 (followed by the number), and `miss`, `double`, `treble`, `bullseye`, `outerbull` for "Treble twenty" style dart
 calls. The screen shows what's there and what's missing; the computer voice says any call without a clip. They
 play on the phone / TV page with its voice on, or else on the computer itself (on a Pi with `aplay`, already on
-Raspberry Pi OS). They're kept in the `sounds/` folder on the computer and never uploaded to GitHub.
+Raspberry Pi OS). **Record** next to a missing call
+records it there and then. Browsers only give the microphone to a secure page, so it opens the same page at
+`https://<the same address>:8443`; the certificate is made on your own computer, so the browser warns that the
+connection isn't private and you carry on past it. They're kept in the `sounds/` folder on the computer and never uploaded to GitHub.
 **Settings > Sound** also switches between your sounds and the computer voice, and how each dart is called.
 
 A **180** flashes the screen and the web page. It can flash the light too, set in `lights:` in

@@ -147,7 +147,7 @@ def summary(rec_root="recordings", config="config.yaml", calib="calib", max_mb=0
 
 _PARTS = {".venv": "Python and the packages it needs", "venv": "Python and the packages it needs",
           ".git": "Update history", "dartvision": "The program itself", "hardware": "3D models and wiring",
-          "tests": "Tests"}
+          "tests": "Tests", "secure": "Certificate for the recording page"}
 
 
 def _program_kind(root, data):

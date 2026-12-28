@@ -235,12 +235,12 @@ class _Handler(BaseHTTPRequestHandler):
         if n > MAX_BYTES:
             self.close_connection = True
             return self._json(413, {"ok": False, "error": "the file is too big"})
-        body = self.rfile.read(n)
+        body, q = self.rfile.read(n), parse_qs(u.query)
         try:
             if u.path == "/sounds/clear":
                 c.clear()
                 return self._json(200, {"ok": True})
-            return self._json(200, {"ok": True, "name": c.add(parse_qs(u.query).get("name", [""])[0], body)})
+            return self._json(200, {"ok": True, "name": c.add(q.get("name", [""])[0], body, "recorded" in q)})
         except ValueError as e:
             return self._json(400, {"ok": False, "error": str(e)})
         except OSError as e:
@@ -317,6 +317,36 @@ class _Handler(BaseHTTPRequestHandler):
 
 
 server = None
+_secure = {"srv": None}
+
+
+class _SecureHandler(_Handler):
+    timeout = 30                    # a connection that never says anything doesn't keep its thread
+
+
+class _SecureServer(ThreadingHTTPServer):
+    def handle_error(self, request, client_address):
+        pass                        # browsers hang up while they show their warning: not worth a traceback
+
+
+def start_secure(folder="secure", port=8443, host="0.0.0.0"):
+    """The same page over https, for recording announcer sounds (browsers only give the microphone to a
+    secure page). Returns its port, or 0 if it can't be started."""
+    from .secure import context
+    ctx = context(folder)
+    if ctx is None:
+        return 0
+    try:
+        srv = _SecureServer((host, port), _SecureHandler)
+    except OSError as e:
+        print(f"secure page for recording sounds not started (port {port}: {e})")
+        return 0
+    # the handshake happens in each connection's own thread, so a slow one can't hold the others up
+    srv.socket = ctx.wrap_socket(srv.socket, server_side=True, do_handshake_on_connect=False)
+    srv.daemon_threads = True
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    _secure["srv"] = srv
+    return srv.server_address[1]
 
 
 def start(port=8080, host="0.0.0.0"):
@@ -336,6 +366,10 @@ def start(port=8080, host="0.0.0.0"):
 
 def stop():
     global server
+    sec, _secure["srv"] = _secure["srv"], None
+    if sec:
+        sec.shutdown()
+        sec.server_close()
     if server:
         server.shutdown()
         server.server_close()
@@ -456,7 +490,7 @@ table.cr td.n{color:var(--text)} table.cr td.closed{color:var(--dim)}
 .accpics img{width:100%;display:block}
 .acctip{position:absolute;width:26px;height:26px;margin:-13px 0 0 -13px;border:3px solid var(--bad);border-radius:50%}
 /* the whole screen, no page scroll: only the list scrolls. Tall screens: picture above the list; wide: beside it */
-#acco,#cmpo,#sto,#snd{position:fixed;inset:0;z-index:5;background:var(--bg);display:flex;flex-direction:column;gap:10px;
+#acco,#cmpo,#sto,#snd,#reco{position:fixed;inset:0;z-index:5;background:var(--bg);display:flex;flex-direction:column;gap:10px;
 padding:max(12px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}
 #acco h2,#cmpo h2,#sto h2,#snd h2{margin:0;flex:1}
 #acco .small,#cmpo .small,#sto .small,#snd .small{color:var(--muted)}
@@ -490,6 +524,17 @@ padding:max(12px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) 
 #snd .frow .small{overflow-wrap:anywhere} #snd .frow .small.warn{margin:0;color:var(--accent)} #sndbody .start{margin-top:10px}
 @media(max-width:599px){.opt.st{flex-direction:column;align-items:stretch;gap:8px} .st .sg button{flex:1}}
 @media(min-width:900px){#sndrows{display:grid;grid-template-columns:1fr 1fr;gap:4px 18px}}
+@media(max-width:899px){#sndrows{display:flex;flex-direction:column} #sndmiss{order:-1}}
+button.opt{width:100%;padding:12px 14px;text-align:left} .more span+span{color:var(--muted)}
+#sndall{margin:0 0 8px;font-weight:800}
+#reco{align-items:center} #reco>*{width:100%;max-width:520px}
+#recn{flex:1;text-align:center} #reco .small{color:var(--muted)} .recc{text-align:center;margin-top:14px;min-height:36px}
+.say{font-weight:900;font-size:44px;line-height:1.1;text-align:center;margin:36px 0 30px} .say .small{font-weight:400;margin-bottom:8px}
+#recb{display:block;margin:0 auto;width:150px;height:150px;border-radius:50%;background:var(--bad);color:#fff;font-size:40px;line-height:1}
+#recb span{display:block;font-size:19px;font-weight:800;margin-top:8px}
+#recb.on{animation:rp 1s ease-in-out infinite alternate} @keyframes rp{to{box-shadow:0 0 0 14px rgba(230,60,60,.3)}}
+#recw{display:flex;gap:4px;align-items:center;justify-content:center;height:80px;background:var(--panel);border-radius:14px;margin-bottom:12px} #recw i{width:6px;border-radius:3px;background:var(--good)}
+.three{display:grid;grid-template-columns:1fr 1fr 1.5fr;gap:8px} #reckeep{background:var(--good);color:#111;font-weight:800}
 .accsvg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .dot{display:inline-block;width:14px;height:14px;border-radius:50%;flex:none;vertical-align:-1px}
 .tabs .dot{margin-right:7px}
@@ -550,7 +595,7 @@ font-weight:900;font-size:min(40vw,60vh);color:var(--accent);border:24px solid v
   <div class="opt"><span>Caller's voice on this phone / screen</span><button class="vbtn" onclick="toggleVoice()">Voice off</button></div>
   <div class="opt st"><span>Announcer</span><span class="sg" id="annc"><button data-v="mine" onclick="act({type:'announcer',v:'mine'})">My sounds</button><button data-v="computer" onclick="act({type:'announcer',v:'computer'})">Computer voice</button></span></div>
   <div class="opt st"><span>Call each dart</span><span class="sg" id="eachd"><button data-v="points" onclick="act({type:'each_dart',v:'points'})">Sixty</button><button data-v="segment" onclick="act({type:'each_dart',v:'segment'})">Treble twenty</button><button data-v="off" onclick="act({type:'each_dart',v:'off'})">Off</button></span></div>
-  <button class="calbtn" style="margin-top:4px" onclick="openSnd()">Announcer sounds</button>
+  <button class="opt more" onclick="openSnd()"><span>Announcer sounds</span><span>&rsaquo;</span></button>
   <div class="small" id="sndnote" style="margin-top:6px"></div>
   <div class="sub">Light</div>
   <button id="tflash" class="calbtn" style="font-weight:800;color:var(--accent)" onclick="act({type:'test_flash'})">Test 180 flash</button>
@@ -644,11 +689,25 @@ font-weight:900;font-size:min(40vw,60vh);color:var(--accent);border:24px solid v
 <div id="snd" class="hidden">
   <div class="row"><h2>Announcer sounds</h2><button onclick="closeSnd()">Close</button></div>
   <div id="sndbody"><div class="scard"><span id="sndn"></span><div class="small">Name files by what they say: 60.wav, bust.wav, gameon.wav</div>
-   <button class="start" id="sndadd" onclick="$('sndf').click()">Add sounds</button>
+   <button class="start" id="sndadd" onclick="sndPick('')">Add sounds</button>
    <div class="small" id="sndmsg" style="margin-top:6px"></div></div>
    <input type="file" id="sndf" class="hidden" accept=".wav,audio/wav,audio/x-wav" multiple onchange="sndUp(this)">
    <div id="sndrows"></div>
    <button class="calbtn hidden" id="snddel" style="color:var(--bad)" onclick="sndClear()">Remove all sounds</button></div></div>
+<div id="reco" class="hidden">
+  <div class="row"><button onclick="recClose()">&lsaquo; List</button><span class="small" id="recn"></span><button id="recskip" onclick="recNext()">Skip</button></div>
+  <div class="say"><div class="small">Say</div><span id="recsay"></span></div>
+  <div id="recgo"><button id="recb" onclick="recTap()"></button></div>
+  <div id="rectake"><div id="recw"></div><div class="three"><button onclick="recPlay()">&#9654; Play</button><button onclick="recRedo()">Redo</button><button id="reckeep" onclick="recKeep()"></button></div></div>
+  <div class="small recc" id="recmsg"></div></div>
+<div id="mico" class="overlay hidden"><div class="panel">
+  <h2>Turn on the microphone</h2>
+  <p>Your browser only lets a secure page use the microphone, so dartvision has one just for recording.</p>
+  <p>It will warn you that <b>the connection isn't private</b>. That's expected: the page comes from your own computer, not the internet.</p>
+  <p><b>iPhone, or Safari:</b> tap Show Details, then visit this website.<br><b>Chrome:</b> tap Advanced, then Proceed.</p>
+  <p>Then tap <b>Allow</b> when it asks for the microphone.</p>
+  <button class="start" style="margin-top:4px;background:var(--good);color:#111" onclick="micGo()">Continue</button>
+  <button style="width:100%;margin-top:8px" onclick="$('mico').classList.add('hidden')">Cancel</button></div></div>
 <div id="logo" class="overlay hidden" onclick="if(event.target===this)toggleLog()"><div class="panel logp">
   <h2>Log</h2>
   <div class="hcard" id="hcard"></div>
@@ -909,19 +968,25 @@ addEventListener('resize',()=>{if(STO&&!$('sto').classList.contains('hidden'))re
 let SND=null, sndBusy=false;
 const sndMsg='Pick as many files as you like in one go.';
 function openSnd(){$('snd').classList.remove('hidden');document.documentElement.style.overflow='hidden';if(!sndBusy)$('sndmsg').textContent=sndMsg;loadSnd()}
-function closeSnd(){$('snd').classList.add('hidden');document.documentElement.style.overflow=''}
+function closeSnd(){if(location.protocol==='https:'&&S.port){location.href=`http://${location.hostname}:${S.port}/#settings`;return}
+ $('snd').classList.add('hidden');document.documentElement.style.overflow=''}
 async function loadSnd(){try{const r=await fetch('/sounds/list',{cache:'no-store'});if(!r.ok)throw 0;SND=await r.json()}catch(e){SND=null}renderSnd()}
 function renderSnd(){if(!SND){$('sndn').innerHTML="<span class=\"warn\">Couldn't load the list. Close this and try again.</span>";$('sndrows').innerHTML='';return}
  $('sndn').innerHTML=`<b>${SND.count}</b> sound${SND.count===1?'':'s'} loaded`;
- const row=(r,k,i)=>`<div class="frow"><span class="nm">${esc(r.name)}<div class="small${r.warn?' warn':''}">${esc(r.note)}</div></span><button onclick="${k?`sndPlay('${k}',${i})">&#9654; Play`:`$('sndf').click()">Add`}</button></div>`;
- const sec=(t,L,k)=>L.length?`<div class="sub">${t}</div>`+L.map((r,i)=>row(r,k,i)).join(''):'';
- $('sndrows').innerHTML=`<div>${sec('Your sounds',SND.have,'have')}${sec('Not used',SND.unused,'unused')}</div><div>${sec('Missing',SND.missing,'')}</div>`;
+ const btn=(r,k,i)=>k?`${r.redo?`<button onclick="recOpen('${r.key}')">Redo</button>`:''}<button onclick="sndPlay('${k}',${i})">&#9654; Play</button>`:
+  `${r.key?`<button onclick="recOpen('${r.key}')">&#9679; Record</button>`:''}<button onclick="sndPick('${r.key||''}')">Add</button>`;
+ const row=(r,k,i)=>`<div class="frow"><span class="nm">${esc(r.name)}<div class="small${r.warn?' warn':''}">${esc(r.note)}</div></span>${btn(r,k,i)}</div>`;
+ const sec=(t,L,k,top)=>L.length?`<div class="sub">${t}</div>${top||''}`+L.map((r,i)=>row(r,k,i)).join(''):'';
+ const n=SND.missing.filter(r=>r.key).length,all=n>1?`<button class="calbtn" id="sndall" onclick="recOpen('')">&#9679; Record the ${n} missing ones</button>`:'';
+ $('sndrows').innerHTML=`<div>${sec('Your sounds',SND.have,'have')}${sec('Not used',SND.unused,'unused')}</div><div id="sndmiss">${sec('Missing',SND.missing,'',all)}</div>`;
  $('snddel').classList.toggle('hidden',!SND.count)}
 async function sndPlay(k,i){const p=SND[k][i].play,n=p[Math.floor(Math.random()*p.length)];audioOn();$('sndmsg').textContent='Playing '+n+'.wav';
  try{if(AC.state!=='running')await AC.resume();await playClips([n+'?v='+SND.versions[n]])}catch(e){$('sndmsg').textContent="Couldn't play "+n+'.wav on this phone / screen'}}
-async function sndUp(el){const F=[...el.files];el.value='';if(!F.length||sndBusy)return;sndBusy=true;$('sndadd').disabled=true;
+// key: the call it's for, so the one file picked needn't be named after it
+let sndKey='';function sndPick(key){sndKey=key;$('sndf').multiple=!key;$('sndf').click()}
+async function sndUp(el){const F=[...el.files],key=sndKey;el.value='';if(!F.length||sndBusy)return;sndBusy=true;$('sndadd').disabled=true;
  let done=0,ok=0,at=0;const bad=[];
- const one=async()=>{while(at<F.length){const f=F[at++];try{const r=await fetch('/sounds/add?name='+encodeURIComponent(f.name),{method:'POST',body:f});
+ const one=async()=>{while(at<F.length){const f=F[at++];try{const r=await fetch('/sounds/add?name='+encodeURIComponent(key?key+'.wav':f.name),{method:'POST',body:f});
    const j=await r.json();if(j.ok)ok++;else bad.push(f.name+': '+j.error)}catch(e){bad.push(f.name+": couldn't send it")}
   $('sndmsg').textContent=`Adding ${++done} of ${F.length}...`}};
  await Promise.all([one(),one(),one()]);
@@ -929,6 +994,65 @@ async function sndUp(el){const F=[...el.files];el.value='';if(!F.length||sndBusy
  sndBusy=false;$('sndadd').disabled=false;loadSnd();poll()}
 async function sndClear(){if(!confirm('Remove all your announcer sounds? The computer voice does the calls until you add them again.'))return;
  let ok=false;try{ok=(await fetch('/sounds/clear',{method:'POST'})).ok}catch(e){} $('sndmsg').textContent=ok?'All removed.':"Couldn't remove them. Try again.";loadSnd();poll()}
+// ---- recording: the missing calls one after another, or just one
+let recL=[], recI=0, recTake=null, recMic=null, recRun=null, recWant='', recId=0;
+const micOK=()=>!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia);
+function recOpen(key){recWant=key;
+ if(!micOK()){if(location.protocol==='http:'&&S.secure)$('mico').classList.remove('hidden');else $('sndmsg').textContent="Can't record here: this browser won't let the page use a microphone.";$('sndbody').scrollTop=0;return}
+ recL=key?[...SND.missing,...SND.have].filter(r=>r.key===key):SND.missing.filter(r=>r.key);if(!recL.length)return;
+ recI=0;recTake=null;$('reco').classList.remove('hidden');recMsg();renderRec()}
+function micGo(){location.href=`https://${location.hostname}:${S.secure}/#record=${recWant||'all'}`}
+const recWords=r=>({gameshot:'Game shot'})[r.key]||r.name.replace('...','');
+function recMsg(t){$('recmsg').textContent=t||(recTake?(recI+1<recL.length?`Next: "${recWords(recL[recI+1])}"`:''):'Tap, say it, and it stops by itself when you go quiet.')}
+function renderRec(){const r=recL[recI],many=recL.length>1;$('recn').textContent=many?`${recI+1} of ${recL.length}`:'';$('recskip').style.visibility=many?'':'hidden';
+ $('recsay').textContent=recWords(r);$('recgo').classList.toggle('hidden',!!recTake);$('rectake').classList.toggle('hidden',!recTake);
+ $('recb').classList.toggle('on',!!recRun);$('recb').innerHTML=recRun?'&#9632;<span>Listening</span>':'&#9679;<span>Record</span>';
+ $('reckeep').textContent=recI+1<recL.length?'Keep, next':'Keep';
+ if(recTake){const x=recTake.x,n=30,w=Math.ceil(x.length/n);let h='';for(let i=0;i<n;i++){let m=0;for(let j=i*w;j<Math.min(x.length,(i+1)*w);j++)m=Math.max(m,Math.abs(x[j]));h+=`<i style="height:${Math.round(5+65*m)}px"></i>`}$('recw').innerHTML=h}}
+function recStop(){recId++;const r=recRun;recRun=null;if(r)r()}
+// Safari plays quietly while the microphone is on, so there it's let go after each one. Others keep it
+// until the list is closed, or they'd ask permission every time.
+function micOff(all){if(recMic&&(all||navigator.audioSession)){recMic.getTracks().forEach(t=>t.stop());recMic=null}
+ if(!recMic&&navigator.audioSession)navigator.audioSession.type='playback'}
+function recClose(){recStop();micOff(true);recTake=null;$('reco').classList.add('hidden');loadSnd()}
+function recNext(){recStop();recTake=null;if(recI+1>=recL.length)return recClose();recI++;recMsg();renderRec()}
+function recRedo(){recTake=null;recMsg();renderRec()}
+async function recTap(){if(recRun){recRun(true);return}const id=++recId;audioOn();recMsg('Getting the microphone...');
+ try{if(navigator.audioSession)navigator.audioSession.type='play-and-record';
+  if(!recMic||!recMic.active){const m=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:true,autoGainControl:true}});
+   if(id!==recId){m.getTracks().forEach(t=>t.stop());return}recMic=m}
+  await AC.resume()}catch(e){if(id===recId){micOff(true);recMsg(e.name==='NotAllowedError'?'The browser blocked the microphone. Allow it for this page, then tap Record again.':e.name==='NotFoundError'?'No microphone found on this device.':"Couldn't start the microphone. Tap Record to try again.")}return}
+ if(id!==recId)return;
+ // loud = clearly above the quietest moment so far; it ends after 0.9 s of quiet
+ const src=AC.createMediaStreamSource(recMic),sp=AC.createScriptProcessor(2048,1,1),B=[],L=[],dt=2048/AC.sampleRate;let first=-1,last=-1;
+ const end=ok=>{sp.onaudioprocess=null;src.disconnect();sp.disconnect();recRun=null;micOff();
+  if(ok===undefined)return;
+  const t=ok&&first>=0?recTidy(B,first,last,dt):null;recTake=t;recMsg(t?'':"Didn't hear anything. Tap Record and try again, a bit closer.");renderRec()};
+ sp.onaudioprocess=e=>{const x=new Float32Array(e.inputBuffer.getChannelData(0));let q=0;for(const v of x)q+=v*v;B.push(x);L.push(Math.sqrt(q/x.length));
+  const i=L.length-1,floor=Math.min(...L.slice(Math.round(0.1/dt)).filter(v=>v>0),0.02),on=Math.max(0.008,floor*3);
+  if(i*dt>0.1&&L[i]>on&&L[i-1]>on){if(first<0)first=i-1;last=i}
+  if(first>=0?(i-last)*dt>0.9||(i-first)*dt>6:i*dt>6)end(true)};
+ src.connect(sp);sp.connect(AC.destination);recRun=end;recMsg('Say it now.');renderRec()}
+// Cut to the words, and as loud as the other announcer sounds (they're about this level, peaks rounded off).
+function recTidy(B,first,last,dt){const N=B[0].length,all=new Float32Array(B.length*N);B.forEach((b,i)=>all.set(b,i*N));
+ const x=all.slice(Math.max(0,first*N-Math.round(0.12*AC.sampleRate)),Math.min(all.length,(last+1)*N+Math.round(0.2*AC.sampleRate)));
+ let q=0,n=0;for(let i=first*N;i<(last+1)*N;i++){q+=all[i]*all[i];n++}
+ const g=Math.min(30,0.18/Math.sqrt(q/n)),f=Math.round(0.02*AC.sampleRate);
+ for(let i=0;i<x.length;i++)x[i]=Math.tanh(x[i]*g)*Math.min(1,i/f,(x.length-1-i)/f);
+ return {x,rate:AC.sampleRate}}
+function recWav(t){const n=t.x.length,d=new DataView(new ArrayBuffer(44+2*n)),w=(o,s)=>[...s].forEach((c,i)=>d.setUint8(o+i,c.charCodeAt(0)));
+ w(0,'RIFF');d.setUint32(4,36+2*n,true);w(8,'WAVEfmt ');d.setUint32(16,16,true);d.setUint16(20,1,true);d.setUint16(22,1,true);d.setUint32(24,t.rate,true);
+ d.setUint32(28,2*t.rate,true);d.setUint16(32,2,true);d.setUint16(34,16,true);w(36,'data');d.setUint32(40,2*n,true);
+ for(let i=0;i<n;i++)d.setInt16(44+2*i,Math.round(t.x[i]*32767),true);return new Blob([d.buffer],{type:'audio/wav'})}
+async function recPlay(){if(!recTake)return;audioOn();try{await AC.resume();const b=AC.createBuffer(1,recTake.x.length,recTake.rate);b.getChannelData(0).set(recTake.x);
+  const s=AC.createBufferSource();s.buffer=b;s.connect(AC.destination);s.start()}catch(e){recMsg("Couldn't play it on this device.")}}
+async function recKeep(){const b=$('reckeep');if(!recTake||b.disabled)return;b.disabled=true;let j={error:"couldn't reach dartvision"};
+ try{j=await (await fetch('/sounds/add?recorded=1&name='+recL[recI].key+'.wav',{method:'POST',body:recWav(recTake)})).json()}catch(e){}
+ b.disabled=false;if(!j.ok){recMsg('Not saved: '+j.error+'. Tap Keep to try again.');return}recNext()}
+// Where the other page sent us: #record=... (this is the secure one) or #settings (back from it)
+async function fromLink(){const h=location.hash.slice(1);if(!h)return;history.replaceState(null,'',location.pathname);
+ const m=/^record=([a-z]+)$/.exec(h);if(h!=='settings'&&!m)return;setOpen=true;render();if(!m)return;
+ openSnd();await loadSnd();if(SND)recOpen(m[1]==='all'?'':m[1])}
 function renderSndSet(){const n=S.sounds||0;document.querySelectorAll('#annc button').forEach(b=>{b.classList.toggle('on',b.dataset.v===S.announcer);b.disabled=b.dataset.v==='mine'&&!n});
  document.querySelectorAll('#eachd button').forEach(b=>b.classList.toggle('on',b.dataset.v===S.each_dart));
  $('sndnote').textContent=n?`${n} sound${n===1?'':'s'} loaded. Computer voice fills in anything missing.`:'No sounds of your own yet. The computer voice does the calls.'}
@@ -1179,5 +1303,5 @@ function setDraw(i){const c=SET.cams[i],cv=$('scv'+i);if(!cv)return;const g=cv.g
 function setUse(i,on){SET.cams[i].use=on;setDraw(i);$('setsave').disabled=!SET.cams.some(c=>c.use)}
 function setRot(i){const c=SET.cams[i];c.rotate=(c.rotate+90)%360;setDraw(i)}
 function setSave(){act({type:'setup_save',cams:SET.cams.map(c=>({index:c.index,use:!!c.use,rotate:c.rotate}))})}
-updV();setInterval(poll,250);poll();
+updV();setInterval(poll,250);poll().then(fromLink);
 </script></body></html>"""

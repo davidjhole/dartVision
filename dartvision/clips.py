@@ -29,9 +29,9 @@ KNOWN = {"gameon": "gameon", "gameshot": "gameshot", "gameshotmatch": "gameshotm
          "bust": "bust", "busted": "bust", "yourequire": "yourequire", "require": "yourequire",
          "miss": "miss", "double": "double", "treble": "treble", "triple": "treble",
          "bullseye": "bullseye", "bull": "bullseye", "outerbull": "outerbull", "noscore": "0"}
-MISSING = [("bust", "Bust"), ("gameshot", "Game shot"), ("yourequire", "You require...")]
-NAMES = [("miss", "Miss"), ("double", "Double"), ("treble", "Treble"), ("bullseye", "Bullseye"),
-         ("outerbull", "Outer bull")]
+CALLS = [("gameon", "Game on"), ("gameshot", "Game shot"), ("bust", "Bust"), ("yourequire", "You require..."),
+         ("miss", "Miss"), ("double", "Double"), ("treble", "Treble"), ("bullseye", "Bullseye"),
+         ("outerbull", "Outer bull")]             # the ones that can be recorded in Settings
 
 
 def clip_name(filename):
@@ -177,24 +177,37 @@ class Clips:
         if value not in {"announcer": ("mine", "computer"), "each_dart": ("segment", "points", "off")}.get(key, ()):
             raise ValueError("not a choice")
         with self.lock:
-            self.choice = {**self.choice, key: value}
-            os.makedirs(self.folder, exist_ok=True)
-            tmp = self._choices() + ".tmp"
-            with open(tmp, "w") as f:
-                json.dump(self.choice, f)
-            os.replace(tmp, self._choices())
+            self._keep_choice(key, value)
+
+    def _keep_choice(self, key, value):
+        self.choice = {**self.choice, key: value}
+        os.makedirs(self.folder, exist_ok=True)
+        tmp = self._choices() + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump(self.choice, f)
+        os.replace(tmp, self._choices())
+
+    @property
+    def recorded(self):
+        """The clips recorded in Settings, not added as files: those can be done again there."""
+        r = self.choice.get("recorded")
+        return {n for n in r if n in self.have} if isinstance(r, list) else set()
 
     # ---- files
     def path(self, name):
         return os.path.join(self.folder, name + ".wav")
 
-    def add(self, filename, raw):
-        """Keep one uploaded file (replacing the one it had with that name). Returns its name."""
+    def add(self, filename, raw, recorded=False):
+        """Keep one uploaded file (replacing the one it had with that name). Returns its name.
+        recorded: it was recorded in Settings, which never replaces a sound that was added as a file."""
         name = clip_name(filename)
         if not name:
             raise ValueError("its name has no letters or numbers in it")
         wav = tidy(raw)
         with self.lock:
+            was = self.recorded
+            if recorded and name in self.have and name not in was:
+                raise ValueError("there's already a sound for that")
             if name not in self.have and len(self.have) >= MAX_CLIPS:
                 raise ValueError(f"there are {MAX_CLIPS} sounds already")
             os.makedirs(self.folder, exist_ok=True)
@@ -203,6 +216,9 @@ class Clips:
                 f.write(wav)
             os.replace(tmp, self.path(name))
             self.have = {**self.have, name: self._hash(wav)}
+            now = was | {name} if recorded else was - {name}
+            if now != was:
+                self._keep_choice("recorded", sorted(now))
         return name
 
     def clear(self):
@@ -214,6 +230,8 @@ class Clips:
                     os.remove(self.path(n))
                 except FileNotFoundError:
                     pass
+            if "recorded" in self.choice:
+                self._keep_choice("recorded", [])
 
     def read(self, name):
         if name not in self.have:           # only names we listed ourselves, so no path tricks
@@ -265,8 +283,9 @@ class Clips:
     # ---- the Announcer sounds screen
     def summary(self):
         """{count, have, unused, missing: rows of {name, note, play: [clip, ...]}}; play is what its
-        Play button picks from. A missing row has no play."""
-        have, used = self.have, set()
+        Play button picks from. A missing row has no play. Rows for one call have its key; redo: it was
+        recorded in Settings, so it can be recorded again."""
+        have, used, recorded = self.have, set(), self.recorded
         rows, missing, unused = [], [], []
 
         def scores(title, nums, all_there):
@@ -280,34 +299,23 @@ class Clips:
             rows.append({"name": title, "note": f"missing {few}" if lost else all_there, "play": got})
         scores("Turn scores", TOTALS, "0 to 180, all there")
         scores("Each dart by its score", DARTS, "uses the same numbers, 0 to 60")
-        if "gameon" in have:
-            rows.append({"name": "Game on", "note": "gameon.wav", "play": ["gameon"]})
-        else:
-            missing.append({"name": "Game on", "note": "computer voice for now"})
         legs = [n for n, i in ORDINALS.items() if n in have and self.leg_clip(i) == n]
         for n in legs:
             rows.append({"name": f"Winning the {n} leg", "note": f"{n}.wav", "play": [n]})
-        if "gameshot" in have:
-            both = "gameshotmatch" not in have
-            rows.append({"name": ("Winning any other leg" if legs else "Winning a leg") + (", or the match" if both else ""),
-                         "note": "gameshot.wav", "play": ["gameshot"]})
         if "gameshotmatch" in have:
             rows.append({"name": "Winning the match", "note": "gameshotmatch.wav", "play": ["gameshotmatch"]})
-        used.update(["gameon", "gameshot", "gameshotmatch", *legs])
-        for key, title in MISSING:
+        used.update(["gameshotmatch", *legs])
+        for key, title in CALLS:
+            used.add(key)
             if key not in have:
-                missing.append({"name": title, "note": f"computer voice for now ({key}.wav)"})
-            elif key != "gameshot":
-                rows.append({"name": title, "note": f"{key}.wav", "play": [key]})
-            used.add(key)
-        for key, title in NAMES:
-            used.add(key)
-            if key in have:
-                rows.append({"name": title, "note": f"{key}.wav", "play": [key]})
-        left = [(k, t) for k, t in NAMES if k not in have]
-        if left:
-            missing.append({"name": ", ".join(t for _, t in left),
-                            "note": "computer voice for now (" + ", ".join(f"{k}.wav" for k, _ in left) + ")"})
+                missing.append({"name": title, "note": "computer voice for now", "key": key})
+                continue
+            if key == "gameshot":
+                title = ("Winning any other leg" if legs else "Winning a leg") + (
+                    "" if "gameshotmatch" in have else ", or the match")
+            mine = key in recorded
+            rows.append({"name": title, "note": "recorded by you" if mine else f"{key}.wav", "play": [key],
+                         "key": key, "redo": mine})
         same, groups = {}, {}
         for n in have:
             if n in used:
