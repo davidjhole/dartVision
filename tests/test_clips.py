@@ -217,6 +217,9 @@ def test_add_list_play_remove(base, clips):
     assert call(base + "/sounds/play/bust?v=1")[1][:4] == b"RIFF"
     for bad in ("nope", "../choices.json", "..%2Fchoices", ""):
         assert call(base + "/sounds/play/" + bad)[0] == 404
+    assert call(base + "/sounds/remove?name=bust", b"")[0] == 200 and "bust" not in clips.have
+    assert call(base + "/sounds/undo?name=bust", b"")[0] == 200 and "bust" in clips.have
+    assert call(base + "/sounds/undo?name=..%2Fx", b"")[0] == 400
     assert call(base + "/sounds/clear", b"")[0] == 200 and not clips.have
     web.set_clips(None)
     assert call(base + "/sounds/list")[0] == 404 and call(base + "/sounds/clear", b"")[0] == 404
@@ -229,28 +232,66 @@ def test_storage_counts_them(clips, tmp_path):
 
 
 # ---------------------------------------------------------------- recording
-def test_recording_fills_gaps_and_never_replaces_a_file(clips):
-    def row(key):
+def test_swap_record_over_remove_and_put_back(clips):
+    def note(key):
         s = clips.summary()
-        return next(r for r in s["have"] + s["missing"] if r.get("key") == key)
-    assert "play" not in row("bust")
-    clips.add("bust.wav", wav(), recorded=True)
-    assert row("bust")["redo"] and row("bust")["note"] == "recorded by you"
-    clips.add("bust.wav", wav(500), recorded=True)             # doing it again is fine
-    with pytest.raises(ValueError):
-        clips.add("gameshot.wav", wav(), recorded=True)
-    assert Clips(clips.folder).recorded == {"bust"}
-    clips.add("bust.wav", wav(600))                            # a file added over it: no longer a recording
-    assert not row("bust")["redo"] and clips.recorded == set()
-    with pytest.raises(ValueError):
-        clips.add("bust.wav", wav(), recorded=True)
+        return next(r["note"] for r in s["have"] + s["missing"] if r.get("key") == key)
+    file = clips.have["gameshot"]
+    clips.add("gameshot.wav", wav(700), recorded=True)         # over a sound that was added as a file
+    rec = clips.have["gameshot"]
+    assert note("gameshot") == "recorded by you" and clips.old["gameshot"] == file
+    clips.add("gameshot.wav", wav(700))                        # the same sound again changes nothing
+    assert clips.old["gameshot"] == file
+    clips.undo("gameshot")
+    assert clips.have["gameshot"] == file and note("gameshot") == "gameshot.wav"
+    clips.undo("gameshot")                                     # and back again
+    assert clips.have["gameshot"] == rec and clips.recorded == {"gameshot"}
+    clips.remove("gameshot")
+    assert clips.pick({"kind": "win", "match": True}) == [] and note("gameshot") == "computer voice for now"
+    again = Clips(clips.folder)                                # after a restart
+    assert "gameshot" not in again.have and again.old["gameshot"] == rec
+    again.undo("gameshot")
+    assert again.have["gameshot"] == rec and again.recorded == {"gameshot"} and "gameshot" not in again.old
+    for f in (again.undo, lambda n: again.remove("nope"), lambda n: again.remove("../x")):
+        with pytest.raises(ValueError):
+            f("gameshot")
+
+
+def test_a_new_sound_after_removing_one_keeps_the_removed_one(clips):
+    file = clips.have["60"]
+    clips.remove("60")
+    clips.add("60.wav", wav(720), recorded=True)
+    clips.undo("60")
+    assert clips.have["60"] == file and clips.recorded == set()
+
+
+@pytest.mark.parametrize("change", ["remove", "record"])
+def test_copies_of_the_first_leg_stay_unused_when_it_changes(clips, change):
+    for n in ("1st", "2nd", "3rd"):
+        clips.add(n + ".wav", wav(900))
+    clips.remove("3rd")
+    if change == "remove":
+        clips.remove("1st")
+    else:
+        clips.add("1st.wav", wav(930), recorded=True)
+    assert clips.leg_clip(2) == "gameshot"                     # 2nd.wav still says "the first leg"
+    clips.add("2nd.wav", wav(960), recorded=True)
+    assert clips.leg_clip(2) == "2nd"
+    left = {r["name"]: r["note"] for r in clips.summary()["unused"]}
+    assert left["3rd"] == "removed" and ("1st" in left) == (change == "remove")
+
+
+def test_words_to_record():
+    assert [Clips.words(n) for n in ("0", "41", "yourequire", "2nd")] == [
+        "No score", "Forty one", "You require", "Game shot, and the 2nd leg"]
 
 
 def test_removing_everything_forgets_recordings(clips):
     clips.add("miss.wav", wav(), recorded=True)
+    clips.remove("60")
     clips.clear()
     clips.add("miss.wav", wav())
-    assert clips.recorded == set()
+    assert clips.recorded == set() and not clips.old and not os.listdir(os.path.join(clips.folder, "old"))
 
 
 @pytest.mark.skipif(not shutil.which("openssl"), reason="needs openssl")

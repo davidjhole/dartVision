@@ -3,10 +3,11 @@
 Newest first. The update checker shows the section for the version you're updating to.
 
 ## Unreleased
+- **Change any announcer sound** (Settings > Announcer sounds): **Change** records over it, swaps its WAV or removes
+  it, and **See all** opens every score so you can change just one. **Put the old one back** undoes the last change.
 - **The bullseye is shown as BULL and the outer bull as OB** instead of DB and SB: in the turn, the checkout, "Darts it got wrong" and Storage.
 - **Record the missing announcer sounds** (Settings > Announcer sounds): each missing call has a **Record** button,
-  and one button goes through them all. Say it, play it back, keep it or do it again. It never replaces a sound
-  you added as a file. Browsers only allow the microphone on a secure page, so recording opens one
+  and one button goes through them all. Say it, play it back, keep it or do it again. Browsers only allow the microphone on a secure page, so recording opens one
   (`https://...:8443`) and the browser warns that it isn't private: that's expected.
 - **Darts thrown on each player's tile**, under the average: how many they've thrown in this leg, in every game.
   Misses and bust darts count, Undo takes one off, and it starts again from 0 each leg.
