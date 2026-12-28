@@ -25,8 +25,8 @@ install() {
     echo "== System packages"
     sudo apt-get update
     # libgl1 + libglib2.0-0: OpenCV needs them, and Pi OS Lite doesn't have them
-    # espeak-ng: the caller's voice on the Pi itself
-    sudo apt-get install -y git python3-venv python3-pip espeak-ng libgl1 libglib2.0-0
+    # espeak-ng: the caller's voice on the Pi itself; alsa-utils (aplay): your own announcer sounds
+    sudo apt-get install -y git python3-venv python3-pip espeak-ng alsa-utils libgl1 libglib2.0-0
 
     echo "== Python packages ($VENV)"
     if [ ! -x "$VENV/bin/python" ]; then

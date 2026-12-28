@@ -3,6 +3,10 @@
 Newest first. The update checker shows the section for the version you're updating to.
 
 ## Unreleased
+- **Your own announcer sounds** (Settings > Announcer sounds): add WAV files named by what they say (`60.wav`,
+  `gameon.wav`, `gameshot.wav` ...) and they're played instead of the computer voice, which still says any call
+  you have no clip for. **Settings > Sound** switches between the two, and chooses how each dart is called:
+  its score ("Sixty"), its name ("Treble twenty") or not at all. The sounds stay on the computer.
 - **Storage screen** (Settings > Storage): how full the SD card is, and what dartvision has saved on it: throw
   pictures, games, results, calibration and the program itself. Tap one for its files, newest or biggest
   first, and a session for its darts. It only looks: nothing can be deleted there.

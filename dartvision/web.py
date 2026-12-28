@@ -30,6 +30,7 @@ _camsetup = {"h": None}
 _report = {"fn": None}
 _rec = {"root": None, "current": None, "save": "all"}
 _storage = {}
+_clips = {"h": None}
 
 
 def set_report(fn):
@@ -55,6 +56,12 @@ def set_storage(opts):
     max_mb and testset_mb. Served at /rec/storage and /rec/storage/session?id=SESSION."""
     _storage.clear()
     _storage.update(opts)
+
+
+def set_clips(c):
+    """Your own announcer sounds (clips.Clips; None turns it off): /sounds/list, /sounds/play/NAME,
+    and the Announcer sounds screen's POSTs, /sounds/add?name=FILE (the file is the body) and /sounds/clear."""
+    _clips["h"] = c
 
 
 def set_camsetup(c):
@@ -176,6 +183,8 @@ class _Handler(BaseHTTPRequestHandler):
             self._calib_get()
         elif self.path.startswith("/rec/"):
             self._rec_get()
+        elif self.path.startswith("/sounds/"):
+            self._sounds_get()
         elif self.path.startswith("/setup/frame"):
             c = _camsetup["h"]
             idx = parse_qs(urlparse(self.path).query).get("index", [""])[0]
@@ -208,6 +217,34 @@ class _Handler(BaseHTTPRequestHandler):
             q = parse_qs(u.query)
             return self._json(200, {"lines": recorder.wires(root, q.get("id", [""])[0], q.get("cam", [""])[0])})
         self._send(404, "not found", "text/plain")
+
+    def _sounds_get(self):
+        c, p = _clips["h"], urlparse(self.path).path
+        if c is not None and p == "/sounds/list":
+            return self._json(200, c.summary())
+        wav = c.read(p[len("/sounds/play/"):]) if c is not None and p.startswith("/sounds/play/") else None
+        if wav is None:
+            return self._send(404, "no such sound", "text/plain")
+        self._send(200, wav, "audio/wav")
+
+    def _sounds_post(self, n):
+        from .clips import MAX_BYTES
+        c, u = _clips["h"], urlparse(self.path)
+        if c is None:
+            return self._json(404, {"ok": False, "error": "announcer sounds aren't available"})
+        if n > MAX_BYTES:
+            self.close_connection = True
+            return self._json(413, {"ok": False, "error": "the file is too big"})
+        body = self.rfile.read(n)
+        try:
+            if u.path == "/sounds/clear":
+                c.clear()
+                return self._json(200, {"ok": True})
+            return self._json(200, {"ok": True, "name": c.add(parse_qs(u.query).get("name", [""])[0], body)})
+        except ValueError as e:
+            return self._json(400, {"ok": False, "error": str(e)})
+        except OSError as e:
+            return self._json(500, {"ok": False, "error": f"couldn't save it ({e.strerror or e})"})
 
     def _json(self, code, obj):
         self._send(code, json.dumps(obj), "application/json")
@@ -258,6 +295,8 @@ class _Handler(BaseHTTPRequestHandler):
         self._send(404, "not found", "text/plain")
 
     def do_POST(self):
+        if urlparse(self.path).path in ("/sounds/add", "/sounds/clear"):
+            return self._sounds_post(int(self.headers.get("Content-Length", 0) or 0))
         if self.path not in ("/action", "/calib/preview", "/calib/measure", "/calib/line_up", "/calib/save"):
             return self._send(404, "not found", "text/plain")
         n = int(self.headers.get("Content-Length", 0) or 0)
@@ -417,10 +456,10 @@ table.cr td.n{color:var(--text)} table.cr td.closed{color:var(--dim)}
 .accpics img{width:100%;display:block}
 .acctip{position:absolute;width:26px;height:26px;margin:-13px 0 0 -13px;border:3px solid var(--bad);border-radius:50%}
 /* the whole screen, no page scroll: only the list scrolls. Tall screens: picture above the list; wide: beside it */
-#acco,#cmpo,#sto{position:fixed;inset:0;z-index:5;background:var(--bg);display:flex;flex-direction:column;gap:10px;
+#acco,#cmpo,#sto,#snd{position:fixed;inset:0;z-index:5;background:var(--bg);display:flex;flex-direction:column;gap:10px;
 padding:max(12px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}
-#acco h2,#cmpo h2,#sto h2{margin:0;flex:1}
-#acco .small,#cmpo .small,#sto .small{color:var(--muted)}
+#acco h2,#cmpo h2,#sto h2,#snd h2{margin:0;flex:1}
+#acco .small,#cmpo .small,#sto .small,#snd .small{color:var(--muted)}
 .accbody{flex:1;min-height:0;display:flex;flex-direction:column;gap:10px}
 #accview,#cmpview{flex:none;display:flex;flex-direction:column;min-width:0}
 #acclist,#cmplist{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain}
@@ -444,6 +483,13 @@ padding:max(12px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) 
 #sto.one #stocard,#sto.one #stokinds,#sto.one #storef,#sto:not(.one) #stofiles,#sto:not(.one) #stoback{display:none}
 @media(min-width:900px){#sto #stocard,#sto #stokinds,#sto #stofiles,#sto #storef{display:block!important} #sto #stoback{display:none!important}
 .sbody{overflow:hidden;display:grid;grid-template:auto minmax(0,1fr)/2fr 3fr;gap:4px 14px} #stocard{grid-column:span 2} #stokinds,#stofiles{overflow:auto}}
+/* Announcer sounds */
+.sg{display:flex;gap:4px} .sg button{padding:8px 11px;font-size:14px;background:#3a3f45} .sg button.on{background:var(--good);color:#111;font-weight:800}
+.sg button:disabled{opacity:.4;cursor:default}
+#sndbody{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain} #snd .frow button{font-size:14px;padding:8px 12px;flex:none}
+#snd .frow .small{overflow-wrap:anywhere} #snd .frow .small.warn{margin:0;color:var(--accent)} #sndbody .start{margin-top:10px}
+@media(max-width:599px){.opt.st{flex-direction:column;align-items:stretch;gap:8px} .st .sg button{flex:1}}
+@media(min-width:900px){#sndrows{display:grid;grid-template-columns:1fr 1fr;gap:4px 18px}}
 .accsvg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .dot{display:inline-block;width:14px;height:14px;border-radius:50%;flex:none;vertical-align:-1px}
 .tabs .dot{margin-right:7px}
@@ -502,6 +548,10 @@ font-weight:900;font-size:min(40vw,60vh);color:var(--accent);border:24px solid v
   <button class="calbtn" id="accbtn" onclick="openAcc()">Darts it got wrong</button>
   <div class="sub">Sound</div>
   <div class="opt"><span>Caller's voice on this phone / screen</span><button class="vbtn" onclick="toggleVoice()">Voice off</button></div>
+  <div class="opt st"><span>Announcer</span><span class="sg" id="annc"><button data-v="mine" onclick="act({type:'announcer',v:'mine'})">My sounds</button><button data-v="computer" onclick="act({type:'announcer',v:'computer'})">Computer voice</button></span></div>
+  <div class="opt st"><span>Call each dart</span><span class="sg" id="eachd"><button data-v="points" onclick="act({type:'each_dart',v:'points'})">Sixty</button><button data-v="segment" onclick="act({type:'each_dart',v:'segment'})">Treble twenty</button><button data-v="off" onclick="act({type:'each_dart',v:'off'})">Off</button></span></div>
+  <button class="calbtn" style="margin-top:4px" onclick="openSnd()">Announcer sounds</button>
+  <div class="small" id="sndnote" style="margin-top:6px"></div>
   <div class="sub">Light</div>
   <button id="tflash" class="calbtn" style="font-weight:800;color:var(--accent)" onclick="act({type:'test_flash'})">Test 180 flash</button>
   <div class="sub">Log and health</div>
@@ -591,6 +641,14 @@ font-weight:900;font-size:min(40vw,60vh);color:var(--accent);border:24px solid v
 <div id="sto" class="hidden">
   <div class="row"><button id="stoback" onclick="stoPick('')">&lsaquo; Back</button><h2 id="stot">Storage</h2><button id="storef" onclick="loadSto()">Refresh</button><button onclick="closeSto()">Close</button></div>
   <div class="sbody" id="stobody"><div id="stocard"></div><div id="stokinds"></div><div id="stofiles"></div></div></div>
+<div id="snd" class="hidden">
+  <div class="row"><h2>Announcer sounds</h2><button onclick="closeSnd()">Close</button></div>
+  <div id="sndbody"><div class="scard"><span id="sndn"></span><div class="small">Name files by what they say: 60.wav, bust.wav, gameon.wav</div>
+   <button class="start" id="sndadd" onclick="$('sndf').click()">Add sounds</button>
+   <div class="small" id="sndmsg" style="margin-top:6px"></div></div>
+   <input type="file" id="sndf" class="hidden" accept=".wav,audio/wav,audio/x-wav" multiple onchange="sndUp(this)">
+   <div id="sndrows"></div>
+   <button class="calbtn hidden" id="snddel" style="color:var(--bad)" onclick="sndClear()">Remove all sounds</button></div></div>
 <div id="logo" class="overlay hidden" onclick="if(event.target===this)toggleLog()"><div class="panel logp">
   <h2>Log</h2>
   <div class="hcard" id="hcard"></div>
@@ -604,14 +662,31 @@ font-weight:900;font-size:min(40vw,60vh);color:var(--accent);border:24px solid v
 let voiceOn=false, lastCall=null, flashT=0;
 try{voiceOn=localStorage.getItem('dv_voice')==='1'}catch(e){}
 function updV(){document.querySelectorAll('.vbtn').forEach(b=>{b.textContent=voiceOn?'Voice on':'Voice off';b.classList.toggle('on',voiceOn)})}
+// Calls are said one after another: your clips through one audio player, words by the phone's own voice.
+// Browsers only allow sound after a tap, so the player is started by the first tap on the page.
+let AC=null, sayQ=Promise.resolve(), waiting=0;const bufs=new Map();
+function audioOn(){try{if(!AC){AC=new (window.AudioContext||window.webkitAudioContext)();
+  if(navigator.audioSession)navigator.audioSession.type='playback'}      // iPhone: play even with the silent switch on
+ if(AC.state!=='running')AC.resume().catch(()=>{})}catch(e){}}
+addEventListener('click',()=>{if(voiceOn)audioOn()},true);
+async function clipBuf(n){if(bufs.has(n))return bufs.get(n);const r=await fetch('/sounds/play/'+n);if(!r.ok)throw 0;
+ const d=await r.arrayBuffer(),b=await new Promise((ok,no)=>AC.decodeAudioData(d,ok,no));bufs.set(n,b);return b}
+async function playClips(l){if(!AC||AC.state!=='running')throw 0;const B=await Promise.all(l.map(clipBuf));
+ for(const b of B)await new Promise(ok=>{const s=AC.createBufferSource();s.buffer=b;s.connect(AC.destination);s.onended=ok;s.start();
+  setTimeout(ok,b.duration*1000+500)})}
+function spoken(){return new Promise(ok=>{const t0=Date.now(),i=setInterval(()=>{let b=false;try{b=speechSynthesis.speaking||speechSynthesis.pending}catch(e){}
+ if((!b&&Date.now()-t0>250)||Date.now()-t0>8000){clearInterval(i);ok()}},60)})}
+function sayCall(x){if(waiting>3)return;waiting++;     // fell behind: skip it
+ sayQ=sayQ.then(async()=>{try{if(!voiceOn)return;if(x.play&&x.play.length)try{await playClips(x.play);return}catch(e){}
+  if(x.text){speak(x.text);await spoken()}}finally{waiting--}})}
 function speak(t){try{const u=new SpeechSynthesisUtterance(t);u.lang='en-GB';
  const v=speechSynthesis.getVoices().find(v=>v.lang==='en-GB');if(v)u.voice=v;speechSynthesis.speak(u)}catch(e){}}
 function toggleVoice(){voiceOn=!voiceOn;try{localStorage.setItem('dv_voice',voiceOn?'1':'0')}catch(e){}
- if(voiceOn)speak('Voice on');else try{speechSynthesis.cancel()}catch(e){} updV();poll()}
+ if(voiceOn){audioOn();speak('Voice on')}else try{speechSynthesis.cancel()}catch(e){} updV();poll()}
 function flash(){$('flash').classList.remove('hidden');clearTimeout(flashT);flashT=setTimeout(()=>$('flash').classList.add('hidden'),3000)}
 function calls(s){const c=s.calls||[],top=c.length?c[c.length-1].n:0;
  if(lastCall===null||top<lastCall){lastCall=top;return}
- c.filter(x=>x.n>lastCall).forEach(x=>{if(voiceOn&&s.web_voice)speak(x.text);if(x.flash)flash()});lastCall=top}
+ c.filter(x=>x.n>lastCall).forEach(x=>{if(voiceOn&&s.web_voice)sayCall(x);if(x.flash)flash()});lastCall=top}
 let S={}, V=-1, kpDart=0, mult='S', hideBanner=false, lastLeg='';
 const $=id=>document.getElementById(id);
 const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -830,6 +905,33 @@ function renderSto(msg){const one=STO&&stoKind;$('sto').classList.toggle('one',!
   (I.map(x=>{const s=stoSub[x.file];return `<div class="frow${x.open?' op':''}"${x.open?` onclick="stoOpen('${x.file}')"`:''}>${x.open?`<span class="ch">${s?'&#9662;':'&#9656;'}</span>`:''}<span class="nm"><b>${esc(x.title||whenText(x.when)||x.file)}</b> <span>${esc(x.detail)}</span><div class="small">${esc(x.file)}</div></span><span class="sz">${sizeText(x.bytes)}</span></div>`+
    (!x.open||!s?'':s==='load'?'<div class="small" style="margin:0 0 8px 36px">Looking...</div>':s==='bad'?'<div class="small" style="margin:0 0 8px 36px">Couldn\'t open it. It may have just been deleted to make room.</div>':s.map(line).join(''))}).join('')||'<div class="small">Nothing saved yet.</div>')}
 addEventListener('resize',()=>{if(STO&&!$('sto').classList.contains('hidden'))renderSto()});
+// ---------------------------------------------------------------- announcer sounds
+let SND=null, sndBusy=false;
+const sndMsg='Pick as many files as you like in one go.';
+function openSnd(){$('snd').classList.remove('hidden');document.documentElement.style.overflow='hidden';if(!sndBusy)$('sndmsg').textContent=sndMsg;loadSnd()}
+function closeSnd(){$('snd').classList.add('hidden');document.documentElement.style.overflow=''}
+async function loadSnd(){try{const r=await fetch('/sounds/list',{cache:'no-store'});if(!r.ok)throw 0;SND=await r.json()}catch(e){SND=null}renderSnd()}
+function renderSnd(){if(!SND){$('sndn').innerHTML="<span class=\"warn\">Couldn't load the list. Close this and try again.</span>";$('sndrows').innerHTML='';return}
+ $('sndn').innerHTML=`<b>${SND.count}</b> sound${SND.count===1?'':'s'} loaded`;
+ const row=(r,k,i)=>`<div class="frow"><span class="nm">${esc(r.name)}<div class="small${r.warn?' warn':''}">${esc(r.note)}</div></span><button onclick="${k?`sndPlay('${k}',${i})">&#9654; Play`:`$('sndf').click()">Add`}</button></div>`;
+ const sec=(t,L,k)=>L.length?`<div class="sub">${t}</div>`+L.map((r,i)=>row(r,k,i)).join(''):'';
+ $('sndrows').innerHTML=`<div>${sec('Your sounds',SND.have,'have')}${sec('Not used',SND.unused,'unused')}</div><div>${sec('Missing',SND.missing,'')}</div>`;
+ $('snddel').classList.toggle('hidden',!SND.count)}
+async function sndPlay(k,i){const p=SND[k][i].play,n=p[Math.floor(Math.random()*p.length)];audioOn();$('sndmsg').textContent='Playing '+n+'.wav';
+ try{if(AC.state!=='running')await AC.resume();await playClips([n+'?v='+SND.versions[n]])}catch(e){$('sndmsg').textContent="Couldn't play "+n+'.wav on this phone / screen'}}
+async function sndUp(el){const F=[...el.files];el.value='';if(!F.length||sndBusy)return;sndBusy=true;$('sndadd').disabled=true;
+ let done=0,ok=0,at=0;const bad=[];
+ const one=async()=>{while(at<F.length){const f=F[at++];try{const r=await fetch('/sounds/add?name='+encodeURIComponent(f.name),{method:'POST',body:f});
+   const j=await r.json();if(j.ok)ok++;else bad.push(f.name+': '+j.error)}catch(e){bad.push(f.name+": couldn't send it")}
+  $('sndmsg').textContent=`Adding ${++done} of ${F.length}...`}};
+ await Promise.all([one(),one(),one()]);
+ $('sndmsg').textContent=`Added ${ok} sound${ok===1?'':'s'}.`+(bad.length?` Not added: ${bad.slice(0,5).join('; ')}${bad.length>5?` and ${bad.length-5} more`:''}`:'');
+ sndBusy=false;$('sndadd').disabled=false;loadSnd();poll()}
+async function sndClear(){if(!confirm('Remove all your announcer sounds? The computer voice does the calls until you add them again.'))return;
+ let ok=false;try{ok=(await fetch('/sounds/clear',{method:'POST'})).ok}catch(e){} $('sndmsg').textContent=ok?'All removed.':"Couldn't remove them. Try again.";loadSnd();poll()}
+function renderSndSet(){const n=S.sounds||0;document.querySelectorAll('#annc button').forEach(b=>{b.classList.toggle('on',b.dataset.v===S.announcer);b.disabled=b.dataset.v==='mine'&&!n});
+ document.querySelectorAll('#eachd button').forEach(b=>b.classList.toggle('on',b.dataset.v===S.each_dart));
+ $('sndnote').textContent=n?`${n} sound${n===1?'':'s'} loaded. Computer voice fills in anything missing.`:'No sounds of your own yet. The computer voice does the calls.'}
 function closeSettings(){setOpen=false;render();scrollTo(0,0)}
 function needGo(){if(S.no_cameras&&S.can_setup)act({type:'setup_open'});else if(S.can_calibrate)openCal();else openSettings()}
 function render(){
@@ -842,7 +944,7 @@ function render(){
  const notReady=S.ready===false;$('needset').classList.toggle('hidden',!notReady);$('menugame').classList.toggle('hidden',notReady);
  $('needmsg').textContent=S.no_cameras?'No cameras are set up yet.':'Not calibrated yet: '+(S.uncalibrated||[]).join(', ')+'. Games unlock once every camera is calibrated.';
  $('needbtn').textContent=S.no_cameras&&S.can_setup?'Set up cameras':'Calibrate cameras';
- $('ver').textContent=S.version||'';$('updnote').textContent=S.update_note||'';renderHealth();$('rebootb').classList.toggle('hidden',!S.can_reboot);
+ $('ver').textContent=S.version||'';$('updnote').textContent=S.update_note||'';renderHealth();renderSndSet();$('rebootb').classList.toggle('hidden',!S.can_reboot);
  $('setopen').classList.toggle('hidden',!S.can_setup);$('camwarn').classList.toggle('hidden',!(S.can_setup&&S.no_cameras));$('setnote').textContent=S.setup_note||'';
  const unc=S.uncalibrated||[];['calopen','cmpopen'].forEach(i=>$(i).classList.toggle('hidden',!S.can_calibrate));
  $('calwarn').classList.toggle('hidden',!unc.length);
