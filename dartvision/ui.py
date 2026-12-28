@@ -168,7 +168,7 @@ def draw_play(W, H, game, frames, names, overlays, status, marks, show_cams=Fals
         if edit == j:
             cv2.rectangle(out, (x0, y), (x0 + bw, y + bh), ACCENT, max(1, int(3 * u)))
         if has:
-            lab, pts = game.turn[j]
+            lab, pts = board.shown(game.turn[j][0]), game.turn[j][1]
             box(out, (x0, y), (x0 + bw, y + int(6 * u)), MARK_COLS[j], int(3 * u))
             lsz = fit_size(lab, BOLD, 2, bw - int(20 * u), 1.5 * u)
             text(out, lab, (x0 + bw // 2, y + int(bh * 0.55)), lsz, WHITE, 2, BOLD, "c")

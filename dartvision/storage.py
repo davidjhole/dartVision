@@ -10,6 +10,8 @@ import shutil
 import sys
 import time
 
+from .board import shown
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _SESSION = re.compile(r"^session_\d{8}_\d{6}$")
 _STAMP = re.compile(r"(\d{8})_(\d{6})")
@@ -62,7 +64,7 @@ def _dart(meta):
     true = meta.get("true_label")
     if true == "FALSE":
         return "not a dart (undone)"
-    return true or meta.get("label") or "couldn't read it"
+    return shown(true or meta.get("label") or "") or "couldn't read it"
 
 
 def _game(d):

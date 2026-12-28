@@ -226,7 +226,7 @@ def cmd_play(args):
     from .games import MODES
     from .menu import Menu
     from .recorder import Recorder, set_label, accept_if_unlabelled
-    from .board import parse_score
+    from .board import parse_score, shown
     from . import ui
     from .caller import TurnWatcher, Speaker, phrase, sound_name
     from .clips import Clips
@@ -437,7 +437,7 @@ def cmd_play(args):
             if d:
                 set_label(d, lab, "entered")
             pending_unknown = None
-            status = f"entered {lab}"
+            status = f"entered {shown(lab)}"
         else:
             game.set_dart(i, lab, pts)
             if i < len(turn_recs) and turn_recs[i]:
@@ -445,7 +445,7 @@ def cmd_play(args):
                 set_label(turn_recs[i], lab, "corrected")
             if i < len(marks) and marks[i]:
                 marks[i] = (marks[i][0], marks[i][1], lab)
-            status = f"dart {i + 1} corrected to {lab}"
+            status = f"dart {i + 1} corrected to {shown(lab)}"
         print(f"[{game.player}] {status}")
 
     def recalibrated(name):
@@ -616,7 +616,7 @@ def cmd_play(args):
                      (f"   first to {game.legs_to_win} legs" if game.legs_to_win > 1 else ""),
             "players": [{"name": p, "big": game.card(p)[0], "small": game.card(p)[1], "legs": game.legs[p],
                          "active": i == game.cur} for i, p in enumerate(game.players)],
-            "player": game.player, "turn": game.turn, "total": sum(x for _, x in game.turn),
+            "player": game.player, "turn": [(shown(lab), pts) for lab, pts in game.turn], "total": sum(x for _, x in game.turn),
             "hint": game.hint(), "bust": game.bust, "leg_winner": game.leg_winner,
             "match_winner": game.match_winner, "legs_to_win": game.legs_to_win,
             "table": game.table(), "marks": mk}}
@@ -684,9 +684,9 @@ def cmd_play(args):
                 res = game.add_dart(ev["label"], ev["points"])
                 pace.dart_at = tracker.moved_at or time.monotonic()
                 if res == "turn_full":
-                    status = f"extra dart seen ({ev['label']}) - ignored"
+                    status = f"extra dart seen ({shown(ev['label'])}) - ignored"
                 else:
-                    status = f"{ev['label']} ({ev['points']})  from {ev['cams_used']} cam(s)"
+                    status = f"{shown(ev['label'])} ({ev['points']})  from {ev['cams_used']} cam(s)"
                     if res == "bust":
                         status += "  BUST"
                     if saved is None and rec:            # save: unknown - keep it in case it's corrected
@@ -900,7 +900,7 @@ def _draw_entry_box(img, title, text):
     cv2.rectangle(img, (x0 + 20, y0 + 62), (x0 + bw - 20, y0 + 122), (60, 60, 60), -1)
     caret = "_" if int(time.time() * 2) % 2 else " "
     cv2.putText(img, text + caret, (x0 + 32, y0 + 108), cv2.FONT_HERSHEY_SIMPLEX, 1.4, (0, 230, 255), 3, cv2.LINE_AA)
-    cv2.putText(img, "e.g. T20  D16  5  SB  DB  MISS     Enter = save   Esc = cancel",
+    cv2.putText(img, "e.g. T20  D16  5  OB  BULL  MISS     Enter = save   Esc = cancel",
                 (x0 + 20, y0 + 160), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (190, 190, 190), 1, cv2.LINE_AA)
 
 

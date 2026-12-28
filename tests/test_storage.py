@@ -44,6 +44,10 @@ def look(pi, **kw):
     return r, {k["key"]: k for k in r["kinds"]}
 
 
+def test_a_bullseye_is_listed_as_bull():
+    assert storage._dart({"label": "DB"}) == "BULL" and storage._dart({"label": "S1", "true_label": "DB"}) == "BULL"
+
+
 def test_every_kind_is_added_up(pi):
     r, k = look(pi, max_mb=2000)
     assert list(k) == ["pictures", "games", "results", "setup", "program"]

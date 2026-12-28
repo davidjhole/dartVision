@@ -5,6 +5,7 @@ import sys
 import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+from dartvision.board import shown  # noqa: E402
 from dartvision.games import (MODES, AroundTheClock, CountUp, Cricket, X01,  # noqa: E402
                               checkout_hint, parse)
 
@@ -152,6 +153,26 @@ def test_x01_hint_follows_the_darts_thrown():
     assert g.hint() == "T20 D20"
     throw(g, "S20")                              # 80 left, one dart: set up 40
     assert g.hint() == "T16 leaves 32"           # a miss (S16) still leaves 64, T16 D8
+
+
+def test_the_bullseye_is_shown_as_bull():
+    g = X01(["A"], 501)
+    g.state["A"]["left"] = 170
+    g._snap = dict(g.state["A"])
+    assert g.hint() == "T20 T20 BULL"
+    throw(g, "T20", "T20")
+    assert g.hint() == "BULL"
+    assert throw(g, "DB") == "win" and g.turn[-1] == ("DB", 50)    # still DB inside and in saved games
+    assert shown("DB") == "BULL" and shown("SB") == "OB" and shown("D20") == "D20"
+
+
+def test_the_outer_bull_is_shown_as_ob():
+    g = X01(["A"], 501)
+    g.state["A"]["left"] = 125
+    g._snap = dict(g.state["A"])
+    assert g.hint() == "OB T20 D20"
+    throw(g, "SB")
+    assert g.turn[-1] == ("SB", 25) and g.hint() == "T20 D20"
 
 
 def test_x01_hint_straight_out_and_double_in():

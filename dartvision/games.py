@@ -8,6 +8,7 @@ Every mode has the same shape:
 """
 import copy
 
+from .board import shown
 from .checkout import checkout, suggest
 
 def parse(label):
@@ -264,7 +265,7 @@ class X01(Game):
         st = self.state[self.player]
         if not st["in"]:
             return ""
-        return suggest(st["left"], 3 - len(self.turn), self.double_out)
+        return shown(suggest(st["left"], 3 - len(self.turn), self.double_out))
 
     @property
     def mode_title(self):
