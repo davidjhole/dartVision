@@ -600,7 +600,7 @@ def cmd_play(args):
     def web_state():
         common = {"log": logbuf.for_web(40), "health": monitor.for_web() if monitor else None,
                   "update_note": UPDATE.get("note", ""), "calls": calls, "web_voice": bool(vcfg["enabled"]) and vout != "computer",
-                  "announcer": "mine" if clips.on else "computer", "each_dart": clips.each_dart, "sounds": len(clips.have),
+                  "port": args.port, "secure": secure, "announcer": "mine" if clips.on else "computer", "each_dart": clips.each_dart, "sounds": len(clips.have),
                   "can_calibrate": bool(cams), "uncalibrated": [c.name for c in cams if c.name not in cals],
                   "can_setup": camsetup is not None, "no_cameras": not cams, "setup_note": setup_note,
                   "ready": ready(), "not_ready": "" if ready() else not_ready_reason(),
@@ -623,6 +623,7 @@ def cmd_play(args):
 
     url = None
     camsetup, setup_scan, setup_note = None, False, ""
+    secure = 0                      # the https page's port
     want = None                     # "restart" / "exit": leave the loop (settings page buttons)
     version = ver.full()
     if not args.no_web:
@@ -639,6 +640,7 @@ def cmd_play(args):
                 extra={"speed now": pace.speeds(cams), "screen": screen}))
             web.set_recordings(cfg["record_dir"], rec.dir if rec else None, save_what)
             web.set_clips(clips)
+            secure = web.start_secure(port=8443 if args.port == 8080 else args.port + 1)      # for recording sounds
             web.set_storage({"config": args.config, "sounds": clips.folder, "max_mb": rcfg.get("max_mb", 2000),
                              "testset_mb": rcfg.get("testset_mb", 0)})
             print(f"\nScoreboard / remote: open  {url}  on a phone, iPad or TV (same Wi-Fi)\n")
