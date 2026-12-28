@@ -898,7 +898,7 @@ def _draw_entry_box(img, title, text):
     cv2.rectangle(img, (x0 + 20, y0 + 62), (x0 + bw - 20, y0 + 122), (60, 60, 60), -1)
     caret = "_" if int(time.time() * 2) % 2 else " "
     cv2.putText(img, text + caret, (x0 + 32, y0 + 108), cv2.FONT_HERSHEY_SIMPLEX, 1.4, (0, 230, 255), 3, cv2.LINE_AA)
-    cv2.putText(img, "e.g. T20  D16  5  SB  BULL  MISS     Enter = save   Esc = cancel",
+    cv2.putText(img, "e.g. T20  D16  5  25  BULL  MISS     Enter = save   Esc = cancel",
                 (x0 + 20, y0 + 160), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (190, 190, 190), 1, cv2.LINE_AA)
 
 

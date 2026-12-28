@@ -61,8 +61,9 @@ def score_at(x, y):
 
 
 def shown(text):
-    """Text as the players see it: the bullseye is BULL on screen, and stays DB inside and in saved files."""
-    return re.sub(r"\bDB\b", "BULL", text)
+    """Text as the players see it: the bullseye is BULL and the outer bull 25 on screen.
+    Inside and in saved files they stay DB and SB."""
+    return re.sub(r"\bSB\b", "25", re.sub(r"\bDB\b", "BULL", text))
 
 
 def parse_score(text):

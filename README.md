@@ -130,7 +130,7 @@ right. It's saved as each turn ends, so a game that's stopped early is kept as w
 `recordings/games/` if you ever clear out `recordings/` by hand.
 
 Wrong dart? **Click it** (or press **1**, **2**, **3**, or **C** for the last one) and type what it was
-(`T20`, `D16`, `5`, `SB`, `BULL`, `MISS`). Other keys: **U** undo last dart, **M** add a miss (bounce-out),
+(`T20`, `D16`, `5`, `25`, `BULL`, `MISS`). Other keys: **U** undo last dart, **M** add a miss (bounce-out),
 **R** darts are out (if it didn't notice), **N** next player, **V** show the cameras, **Q** back to the menu.
 
 ### Phone / iPad / TV scoreboard (and running a Pi with no screen)
