@@ -138,21 +138,27 @@ class Clips:
         self.folder = folder
         self.config_each = str(each_dart or "off").lower()
         self.lock = threading.Lock()
-        self.have = {}                      # name -> short hash of the sound
+        self.have = self._look(folder)      # name -> short hash of the sound
+        self.old = self._look(os.path.join(folder, "old"))      # what each was before its last change
         self.choice = {}
-        for n in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
-            if n.endswith(".wav") and clip_name(n) == n[:-4]:
-                try:
-                    with open(os.path.join(folder, n), "rb") as f:
-                        self.have[n[:-4]] = self._hash(f.read())
-                except OSError:
-                    pass
         try:
             with open(self._choices()) as f:
                 d = json.load(f)
             self.choice = d if isinstance(d, dict) else {}
         except (OSError, ValueError):
             pass
+
+    @classmethod
+    def _look(cls, folder):
+        out = {}
+        for n in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
+            if n.endswith(".wav") and clip_name(n) == n[:-4]:
+                try:
+                    with open(os.path.join(folder, n), "rb") as f:
+                        out[n[:-4]] = cls._hash(f.read())
+                except OSError:
+                    pass
+        return out
 
     @staticmethod
     def _hash(b):
@@ -187,51 +193,101 @@ class Clips:
             json.dump(self.choice, f)
         os.replace(tmp, self._choices())
 
+    def _listed(self, key):
+        r = self.choice.get(key)
+        return set(r) if isinstance(r, list) else set()
+
     @property
     def recorded(self):
-        """The clips recorded in Settings, not added as files: those can be done again there."""
-        r = self.choice.get("recorded")
-        return {n for n in r if n in self.have} if isinstance(r, list) else set()
+        """The clips recorded in Settings, not added as files."""
+        return self._listed("recorded") & set(self.have)
+
+    def _set_recorded(self, name, now, before):
+        """Note whether a clip, and the one kept from before it, were recorded in Settings."""
+        for key, yes in (("recorded", now), ("old_recorded", before)):
+            was = self._listed(key)
+            new = was | {name} if yes else was - {name}
+            if new != was:
+                self._keep_choice(key, sorted(new))
 
     # ---- files
     def path(self, name):
         return os.path.join(self.folder, name + ".wav")
 
+    def _old_path(self, name):
+        return os.path.join(self.folder, "old", name + ".wav")
+
+    def _set_aside(self, name):
+        """Keep the clip it has now as the old one, for undo()."""
+        os.makedirs(os.path.join(self.folder, "old"), exist_ok=True)
+        os.replace(self.path(name), self._old_path(name))
+        self.old = {**self.old, name: self.have[name]}
+
     def add(self, filename, raw, recorded=False):
-        """Keep one uploaded file (replacing the one it had with that name). Returns its name.
-        recorded: it was recorded in Settings, which never replaces a sound that was added as a file."""
+        """Keep one uploaded file. The clip it had with that name is set aside, for undo(). Returns its name.
+        recorded: it was recorded in Settings, not added as a file."""
         name = clip_name(filename)
         if not name:
             raise ValueError("its name has no letters or numbers in it")
         wav = tidy(raw)
         with self.lock:
-            was = self.recorded
-            if recorded and name in self.have and name not in was:
-                raise ValueError("there's already a sound for that")
-            if name not in self.have and len(self.have) >= MAX_CLIPS:
+            had, was = name in self.have, name in self.recorded
+            if not had and len(self.have) >= MAX_CLIPS:
                 raise ValueError(f"there are {MAX_CLIPS} sounds already")
+            new = self._hash(wav)
+            if self.have.get(name) == new:
+                return name                 # the same one again
             os.makedirs(self.folder, exist_ok=True)
             tmp = os.path.join(self.folder, name + ".tmp")
             with open(tmp, "wb") as f:
                 f.write(wav)
+            if had:
+                self._set_aside(name)
             os.replace(tmp, self.path(name))
-            self.have = {**self.have, name: self._hash(wav)}
-            now = was | {name} if recorded else was - {name}
-            if now != was:
-                self._keep_choice("recorded", sorted(now))
+            self.have = {**self.have, name: new}
+            self._set_recorded(name, recorded, was if had else name in self._listed("old_recorded"))
         return name
 
-    def clear(self):
-        """Remove every clip (the Settings choices stay)."""
+    def remove(self, name):
+        """Take one clip out of use. It's set aside, for undo()."""
         with self.lock:
-            gone, self.have = self.have, {}
-            for n in gone:
+            if name not in self.have:
+                raise ValueError("there's no sound to remove")
+            was = name in self.recorded
+            self._set_aside(name)
+            self.have = {n: h for n, h in self.have.items() if n != name}
+            self._set_recorded(name, False, was)
+
+    def undo(self, name):
+        """Put back the clip from before the last change. The one it replaces is set aside in its place."""
+        with self.lock:
+            if name not in self.old:
+                raise ValueError("there's no old one to put back")
+            now, before = self.have.get(name), self.old[name]
+            was, will = name in self.recorded, name in self._listed("old_recorded")
+            tmp = os.path.join(self.folder, name + ".tmp")
+            os.replace(self._old_path(name), tmp)
+            if now:
+                self._set_aside(name)
+            else:
+                self.old = {n: h for n, h in self.old.items() if n != name}
+            os.replace(tmp, self.path(name))
+            self.have = {**self.have, name: before}
+            self._set_recorded(name, will, was)
+
+    def clear(self):
+        """Remove every clip for good, old ones too (the Settings choices stay)."""
+        with self.lock:
+            gone = [self.path(n) for n in self.have] + [self._old_path(n) for n in self.old]
+            self.have, self.old = {}, {}
+            for p in gone:
                 try:
-                    os.remove(self.path(n))
+                    os.remove(p)
                 except FileNotFoundError:
                     pass
-            if "recorded" in self.choice:
-                self._keep_choice("recorded", [])
+            for key in ("recorded", "old_recorded"):
+                if key in self.choice:
+                    self._keep_choice(key, [])
 
     def read(self, name):
         if name not in self.have:           # only names we listed ourselves, so no path tricks
@@ -244,11 +300,13 @@ class Clips:
 
     # ---- which clips say a call
     def leg_clip(self, leg):
-        """The clip for winning leg number leg: 2nd.wav for the second, unless it's only a copy of another
-        leg's (people copy one 'game shot' over all three for the N01 program), else gameshot."""
+        """The clip for winning leg number leg: 2nd.wav for the second, unless another leg has (or had) the
+        same recording, else gameshot. People copy one "game shot and the first leg" over all three for the
+        N01 program, so a shared one is only right for the first."""
         for name, n in ORDINALS.items():
             if n == leg and name in self.have:
-                if not any(self.have.get(o) == self.have[name] for o, m in ORDINALS.items() if m < n):
+                h = self.have[name]
+                if n == 1 or not any(h in (self.have.get(o), self.old.get(o)) for o in ORDINALS if o != name):
                     return name
         return "gameshot"
 
@@ -281,52 +339,68 @@ class Clips:
         return want if all(n in self.have for n in want) else []
 
     # ---- the Announcer sounds screen
+    @staticmethod
+    def words(name):
+        """What to say when recording a clip, which is also its title."""
+        from .caller import number_words
+        if name.isdigit():
+            n = int(name)
+            return "No score" if n == 0 else number_words(n).capitalize()
+        if name in ORDINALS:
+            return f"Game shot, and the {name} leg"
+        if name == "gameshotmatch":
+            return "Game shot, and the match"
+        return dict(CALLS).get(name, name).replace("...", "")
+
     def summary(self):
-        """{count, have, unused, missing: rows of {name, note, play: [clip, ...]}}; play is what its
-        Play button picks from. A missing row has no play. Rows for one call have its key; redo: it was
-        recorded in Settings, so it can be recorded again."""
-        have, used, recorded = self.have, set(), self.recorded
+        """{count, have, unused, missing: rows of {name, note, key, play: [clip, ...]}, ...}. play is what
+        its Play button picks from (none when there's no sound); key is the clip a row can change, and all
+        marks the row for the whole set of scores, which are in totals. versions, recorded and old say what
+        there is for each clip, and words what each one says."""
+        have, old, recorded = self.have, self.old, self.recorded
         rows, missing, unused = [], [], []
 
-        def scores(title, nums, all_there):
+        def scores(title, nums, all_there, every):
             got = [str(n) for n in nums if str(n) in have]
-            used.update(got)
             lost = [str(n) for n in nums if str(n) not in have]
             if not got:
-                missing.append({"name": title, "note": "computer voice for now"})
+                missing.append({"name": title, "note": "computer voice for now", "all": every})
                 return
             few = ", ".join(lost[:6]) + (f" and {len(lost) - 6} more" if len(lost) > 6 else "")
-            rows.append({"name": title, "note": f"missing {few}" if lost else all_there, "play": got})
-        scores("Turn scores", TOTALS, "0 to 180, all there")
-        scores("Each dart by its score", DARTS, "uses the same numbers, 0 to 60")
+            rows.append({"name": title, "note": f"missing {few}" if lost else all_there, "play": got, "all": every})
+
+        def row(key, title):
+            rows.append({"name": title, "note": "recorded by you" if key in recorded else f"{key}.wav",
+                         "play": [key], "key": key})
+        scores("Turn scores", TOTALS, "0 to 180, all there", True)
+        scores("Each dart by its score", DARTS, "uses the same numbers, 0 to 60", False)
         legs = [n for n, i in ORDINALS.items() if n in have and self.leg_clip(i) == n]
         for n in legs:
-            rows.append({"name": f"Winning the {n} leg", "note": f"{n}.wav", "play": [n]})
+            row(n, f"Winning the {n} leg")
         if "gameshotmatch" in have:
-            rows.append({"name": "Winning the match", "note": "gameshotmatch.wav", "play": ["gameshotmatch"]})
-        used.update(["gameshotmatch", *legs])
+            row("gameshotmatch", "Winning the match")
         for key, title in CALLS:
-            used.add(key)
             if key not in have:
                 missing.append({"name": title, "note": "computer voice for now", "key": key})
                 continue
             if key == "gameshot":
                 title = ("Winning any other leg" if legs else "Winning a leg") + (
                     "" if "gameshotmatch" in have else ", or the match")
-            mine = key in recorded
-            rows.append({"name": title, "note": "recorded by you" if mine else f"{key}.wav", "play": [key],
-                         "key": key, "redo": mine})
-        same, groups = {}, {}
+            row(key, title)
+        used = {str(n) for n in TOTALS} | {k for k, _ in CALLS} | {"gameshotmatch", *legs}
+        same = {}
         for n in have:
             if n in used:
                 same.setdefault(have[n], n)
-        for n in sorted((n for n in have if n not in used), key=lambda s: (not s.isdigit(), s.zfill(4))):
-            twin = same.get(have[n])
-            note = f"the same recording as {twin}" if twin else \
-                "three darts can't score this" if n.isdigit() and int(n) <= 180 else "no call uses this name"
-            groups.setdefault((note, bool(twin)), []).append(n)
-        for (note, warn), names in groups.items():
-            unused.append({"name": ", ".join(names), "note": note, "play": names, "warn": warn})
-        return {"count": len(have), "have": rows, "unused": unused, "missing": missing,
-                "versions": have}
-
+        for n in sorted((set(have) | set(old)) - used, key=lambda s: (not s.isdigit(), s.zfill(4))):
+            twin = same.get(have.get(n))
+            note = "removed" if n not in have else f"the same recording as {twin}" if twin else \
+                "three darts can't score this" if n.isdigit() and int(n) <= 180 else \
+                "a copy of another leg's sound" if n in ORDINALS else "no call uses this name"
+            unused.append({"name": n, "note": note, "play": [n] if n in have else [], "key": n, "warn": bool(twin)})
+        if "gameshotmatch" in old and "gameshotmatch" not in have:
+            unused.append({"name": "gameshotmatch", "note": "removed", "play": [], "key": "gameshotmatch", "warn": False})
+        names = used | set(have) | set(old)
+        return {"count": len(have), "have": rows, "unused": unused, "missing": missing, "versions": have,
+                "recorded": sorted(recorded), "old": sorted(old), "totals": TOTALS,
+                "words": {n: self.words(n) for n in names}}

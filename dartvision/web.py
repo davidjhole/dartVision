@@ -67,7 +67,8 @@ def set_storage(opts):
 
 def set_clips(c):
     """Your own announcer sounds (clips.Clips; None turns it off): /sounds/list, /sounds/play/NAME,
-    and the Announcer sounds screen's POSTs, /sounds/add?name=FILE (the file is the body) and /sounds/clear."""
+    and the Announcer sounds screen's POSTs, /sounds/add?name=FILE (the file is the body),
+    /sounds/remove?name=, /sounds/undo?name= and /sounds/clear."""
     _clips["h"] = c
 
 
@@ -250,6 +251,9 @@ class _Handler(BaseHTTPRequestHandler):
             if u.path == "/sounds/clear":
                 c.clear()
                 return self._json(200, {"ok": True})
+            if u.path in ("/sounds/remove", "/sounds/undo"):
+                (c.remove if u.path == "/sounds/remove" else c.undo)(q.get("name", [""])[0])
+                return self._json(200, {"ok": True})
             return self._json(200, {"ok": True, "name": c.add(q.get("name", [""])[0], body, "recorded" in q)})
         except ValueError as e:
             return self._json(400, {"ok": False, "error": str(e)})
@@ -305,7 +309,7 @@ class _Handler(BaseHTTPRequestHandler):
         self._send(404, "not found", "text/plain")
 
     def do_POST(self):
-        if urlparse(self.path).path in ("/sounds/add", "/sounds/clear"):
+        if urlparse(self.path).path in ("/sounds/add", "/sounds/clear", "/sounds/remove", "/sounds/undo"):
             return self._sounds_post(int(self.headers.get("Content-Length", 0) or 0))
         if self.path not in ("/action", "/calib/preview", "/calib/measure", "/calib/line_up", "/calib/save"):
             return self._send(404, "not found", "text/plain")
@@ -501,7 +505,7 @@ table.cr td.n{color:var(--text)} table.cr td.closed{color:var(--dim)}
 .accpics img{width:100%;display:block}
 .acctip{position:absolute;width:26px;height:26px;margin:-13px 0 0 -13px;border:3px solid var(--bad);border-radius:50%}
 /* the whole screen, no page scroll: only the list scrolls. Tall screens: picture above the list; wide: beside it */
-#acco,#cmpo,#sto,#snd,#reco{position:fixed;inset:0;z-index:5;background:var(--bg);display:flex;flex-direction:column;gap:10px;
+#acco,#cmpo,#sto,#snd,#reco,#scr{position:fixed;inset:0;z-index:5;background:var(--bg);display:flex;flex-direction:column;gap:10px;
 padding:max(12px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}
 #acco h2,#cmpo h2,#sto h2,#snd h2{margin:0;flex:1}
 #acco .small,#cmpo .small,#sto .small,#snd .small{color:var(--muted)}
@@ -537,6 +541,12 @@ padding:max(12px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) 
 @media(min-width:900px){#sndrows{display:grid;grid-template-columns:1fr 1fr;gap:4px 18px}}
 @media(max-width:899px){#sndrows{display:flex;flex-direction:column} #sndmiss{order:-1}}
 button.opt{width:100%;padding:12px 14px;text-align:left} .more span+span{color:var(--muted)}
+#scr h2{margin:0;flex:1;text-align:center} #scr .small{color:var(--muted);text-align:center}
+#scrg{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain} #scrg>div{display:grid;grid-template-columns:repeat(auto-fill,minmax(54px,1fr));gap:7px}
+#scrg button{padding:13px 0;font-weight:800;background:var(--panel)} #scrg .mine{box-shadow:inset 0 -4px 0 var(--good)}
+#scrg .none{background:none;outline:1px dashed #888;outline-offset:-1px;color:var(--muted)}
+.dt{display:inline-block;width:11px;height:11px;border-radius:3px;margin:0 6px 0 10px}
+.opts{display:grid;gap:8px;margin:14px 0 10px} .opts button{text-align:left;padding:14px} #chgo .small{color:var(--muted)}
 #sndall{margin:0 0 8px;font-weight:800}
 #reco{align-items:center} #reco>*{width:100%;max-width:520px}
 #recn{flex:1;text-align:center} #reco .small{color:var(--muted)} .recc{text-align:center;margin-top:14px;min-height:36px}
@@ -725,12 +735,23 @@ font-weight:900;font-size:min(40vw,60vh);color:var(--accent);border:24px solid v
    <input type="file" id="sndf" class="hidden" accept=".wav,audio/wav,audio/x-wav" multiple onchange="sndUp(this)">
    <div id="sndrows"></div>
    <button class="calbtn hidden" id="snddel" style="color:var(--bad)" onclick="sndClear()">Remove all sounds</button></div></div>
+<div id="scr" class="hidden">
+  <div class="row"><button onclick="scrClose()">&lsaquo; Back</button><h2>Turn scores</h2><span style="width:76px"></span></div>
+  <div class="small">Tap a number to hear it or change it.</div>
+  <div id="scrg"><div id="scrn"></div></div>
+  <div class="small"><i class="dt" style="background:var(--good)"></i>recorded by you<i class="dt" style="border:1px dashed #888"></i>no sound, computer voice</div></div>
 <div id="reco" class="hidden">
   <div class="row"><button onclick="recClose()">&lsaquo; List</button><span class="small" id="recn"></span><button id="recskip" onclick="recNext()">Skip</button></div>
   <div class="say"><div class="small">Say</div><span id="recsay"></span></div>
   <div id="recgo"><button id="recb" onclick="recTap()"></button></div>
   <div id="rectake"><div id="recw"></div><div class="three"><button onclick="recPlay()">&#9654; Play</button><button onclick="recRedo()">Redo</button><button id="reckeep" onclick="recKeep()"></button></div></div>
   <div class="small recc" id="recmsg"></div></div>
+<div id="chgo" class="overlay hidden" onclick="if(event.target===this)chgClose()"><div class="panel">
+  <div class="row"><div style="flex:1;min-width:0"><h2 id="chgt" style="margin:0"></h2><div class="small" id="chgf"></div></div><button id="chgp" onclick="chgPlay()">&#9654; Play</button></div>
+  <div class="opts"><button id="chgr" onclick="chgRec()"></button><button id="chgw" onclick="sndPick(chgKey)"></button>
+   <button id="chgu" onclick="chgDo('undo')">Put the old one back</button><button id="chgx" style="color:var(--bad)" onclick="chgDo('remove')">Remove it</button></div>
+  <div class="small" id="chgm" style="min-height:36px"></div>
+  <button style="width:100%" onclick="chgClose()">Close</button></div></div>
 <div id="mico" class="overlay hidden"><div class="panel">
   <h2>Turn on the microphone</h2>
   <p>Your browser only lets a secure page use the microphone, so dartvision has one just for recording.</p>
@@ -1053,15 +1074,16 @@ function closeSnd(){if(location.protocol==='https:'&&S.port){location.href=`http
 async function loadSnd(){try{const r=await fetch('/sounds/list',{cache:'no-store'});if(!r.ok)throw 0;SND=await r.json()}catch(e){SND=null}renderSnd()}
 function renderSnd(){if(!SND){$('sndn').innerHTML="<span class=\"warn\">Couldn't load the list. Close this and try again.</span>";$('sndrows').innerHTML='';return}
  $('sndn').innerHTML=`<b>${SND.count}</b> sound${SND.count===1?'':'s'} loaded`;
- const btn=(r,k,i)=>k?`${r.redo?`<button onclick="recOpen('${r.key}')">Redo</button>`:''}<button onclick="sndPlay('${k}',${i})">&#9654; Play</button>`:
-  `${r.key?`<button onclick="recOpen('${r.key}')">&#9679; Record</button>`:''}<button onclick="sndPick('${r.key||''}')">Add</button>`;
+ const change=r=>`<button onclick="chgOpen('${r.key}')">Change</button>`,all=r=>r.all?'<button onclick="scrOpen()">See all</button>':'';
+ const btn=(r,k,i)=>k?all(r)+(r.key?change(r):'')+(r.play.length?`<button onclick="sndPlay('${k}',${i})">&#9654; Play</button>`:''):
+  all(r)+(r.key?`<button onclick="recOpen('${r.key}')">&#9679; Record</button>`:'')+(r.key&&SND.old.includes(r.key)?change(r):`<button onclick="sndPick('${r.key||''}')">Add</button>`);
  const row=(r,k,i)=>`<div class="frow"><span class="nm">${esc(r.name)}<div class="small${r.warn?' warn':''}">${esc(r.note)}</div></span>${btn(r,k,i)}</div>`;
  const sec=(t,L,k,top)=>L.length?`<div class="sub">${t}</div>${top||''}`+L.map((r,i)=>row(r,k,i)).join(''):'';
- const n=SND.missing.filter(r=>r.key).length,all=n>1?`<button class="calbtn" id="sndall" onclick="recOpen('')">&#9679; Record the ${n} missing ones</button>`:'';
- $('sndrows').innerHTML=`<div>${sec('Your sounds',SND.have,'have')}${sec('Not used',SND.unused,'unused')}</div><div id="sndmiss">${sec('Missing',SND.missing,'',all)}</div>`;
- $('snddel').classList.toggle('hidden',!SND.count)}
-async function sndPlay(k,i){const p=SND[k][i].play,n=p[Math.floor(Math.random()*p.length)];audioOn();$('sndmsg').textContent='Playing '+n+'.wav';
- try{if(AC.state!=='running')await AC.resume();await playClips([n+'?v='+SND.versions[n]])}catch(e){$('sndmsg').textContent="Couldn't play "+n+'.wav on this phone / screen'}}
+ const n=SND.missing.filter(r=>r.key).length,every=n>1?`<button class="calbtn" id="sndall" onclick="recOpen('')">&#9679; Record the ${n} missing ones</button>`:'';
+ $('sndrows').innerHTML=`<div>${sec('Your sounds',SND.have,'have')}${sec('Not used',SND.unused,'unused')}</div><div id="sndmiss">${sec('Missing',SND.missing,'',every)}</div>`;
+ $('snddel').classList.toggle('hidden',!SND.count&&!SND.old.length);renderScr();renderChg()}
+async function sndPlay(k,i){const p=SND[k][i].play,n=p[Math.floor(Math.random()*p.length)];$('sndmsg').textContent='Playing '+n+'.wav';
+ if(!await playOne(n))$('sndmsg').textContent="Couldn't play "+n+'.wav on this phone / screen'}
 // key: the call it's for, so the one file picked needn't be named after it
 let sndKey='';function sndPick(key){sndKey=key;$('sndf').multiple=!key;$('sndf').click()}
 async function sndUp(el){const F=[...el.files],key=sndKey;el.value='';if(!F.length||sndBusy)return;sndBusy=true;$('sndadd').disabled=true;
@@ -1071,18 +1093,38 @@ async function sndUp(el){const F=[...el.files],key=sndKey;el.value='';if(!F.leng
   $('sndmsg').textContent=`Adding ${++done} of ${F.length}...`}};
  await Promise.all([one(),one(),one()]);
  $('sndmsg').textContent=`Added ${ok} sound${ok===1?'':'s'}.`+(bad.length?` Not added: ${bad.slice(0,5).join('; ')}${bad.length>5?` and ${bad.length-5} more`:''}`:'');
- sndBusy=false;$('sndadd').disabled=false;loadSnd();poll()}
+ sndBusy=false;$('sndadd').disabled=false;if(key&&key===chgKey)chgNote=ok?'Done. This is the new one.':'Not added: '+bad[0];loadSnd();poll()}
 async function sndClear(){if(!confirm('Remove all your announcer sounds? The computer voice does the calls until you add them again.'))return;
  let ok=false;try{ok=(await fetch('/sounds/clear',{method:'POST'})).ok}catch(e){} $('sndmsg').textContent=ok?'All removed.':"Couldn't remove them. Try again.";loadSnd();poll()}
+// ---- every score, and changing one sound
+function scrOpen(){$('scr').classList.remove('hidden');renderScr();$('scrg').scrollTop=0}
+function scrClose(){$('scr').classList.add('hidden')}
+function renderScr(){if(!SND||$('scr').classList.contains('hidden'))return;
+ $('scrn').innerHTML=SND.totals.map(n=>`<button class="${SND.recorded.includes(''+n)?'mine':SND.versions[n]?'':'none'}" onclick="chgOpen('${n}')">${n}</button>`).join('')}
+let chgKey='', chgNote='';
+function chgOpen(key){chgKey=key;chgNote='';$('chgo').classList.remove('hidden');renderChg()}
+function chgClose(){chgKey='';$('chgo').classList.add('hidden')}
+function renderChg(){if(!SND||!chgKey)return;const k=chgKey,on=!!SND.versions[k];
+ $('chgt').textContent=SND.words[k]||k;$('chgf').textContent=!on?'no sound':SND.recorded.includes(k)?'recorded by you':k+'.wav';
+ $('chgp').classList.toggle('hidden',!on);$('chgx').classList.toggle('hidden',!on);$('chgu').classList.toggle('hidden',!SND.old.includes(k));
+ $('chgr').innerHTML='&#9679; '+(on?'Record over it':'Record it');$('chgw').textContent=on?'Swap for another WAV':'Add a WAV';
+ $('chgm').textContent=chgNote}
+async function playOne(n){audioOn();try{if(AC.state!=='running')await AC.resume();await playClips([n+'?v='+SND.versions[n]]);return true}catch(e){return false}}
+async function chgPlay(){if(!await playOne(chgKey)){chgNote="Couldn't play it on this phone / screen.";renderChg()}}
+async function chgDo(what){const k=chgKey;let j={error:"couldn't reach dartvision"};
+ try{j=await (await fetch(`/sounds/${what}?name=${k}`,{method:'POST'})).json()}catch(e){}
+ if(chgKey===k)chgNote=!j.ok?'Not done: '+j.error+'.':what==='undo'?'The old one is back.':/^[0-9]+$/.test(k)||SND.missing.concat(SND.have).some(r=>r.key===k)?'Removed. Another sound or the computer voice covers it.':'Removed.';
+ loadSnd();poll()}
+function chgRec(){const k=chgKey;chgClose();recOpen(k)}
 // ---- recording: the missing calls one after another, or just one
 let recL=[], recI=0, recTake=null, recMic=null, recRun=null, recWant='', recId=0;
 const micOK=()=>!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia);
 function recOpen(key){recWant=key;
  if(!micOK()){if(location.protocol==='http:'&&S.secure)$('mico').classList.remove('hidden');else $('sndmsg').textContent="Can't record here: this browser won't let the page use a microphone.";$('sndbody').scrollTop=0;return}
- recL=key?[...SND.missing,...SND.have].filter(r=>r.key===key):SND.missing.filter(r=>r.key);if(!recL.length)return;
+ recL=key?[{key}]:SND.missing.filter(r=>r.key);if(!recL.length)return;
  recI=0;recTake=null;$('reco').classList.remove('hidden');recMsg();renderRec()}
 function micGo(){location.href=`https://${location.hostname}:${S.secure}/#record=${recWant||'all'}`}
-const recWords=r=>({gameshot:'Game shot'})[r.key]||r.name.replace('...','');
+const recWords=r=>SND.words[r.key]||r.key;
 function recMsg(t){$('recmsg').textContent=t||(recTake?(recI+1<recL.length?`Next: "${recWords(recL[recI+1])}"`:''):'Tap, say it, and it stops by itself when you go quiet.')}
 function renderRec(){const r=recL[recI],many=recL.length>1;$('recn').textContent=many?`${recI+1} of ${recL.length}`:'';$('recskip').style.visibility=many?'':'hidden';
  $('recsay').textContent=recWords(r);$('recgo').classList.toggle('hidden',!!recTake);$('rectake').classList.toggle('hidden',!recTake);
@@ -1131,8 +1173,8 @@ async function recKeep(){const b=$('reckeep');if(!recTake||b.disabled)return;b.d
  b.disabled=false;if(!j.ok){recMsg('Not saved: '+j.error+'. Tap Keep to try again.');return}recNext()}
 // Where the other page sent us: #record=... (this is the secure one) or #settings (back from it)
 async function fromLink(){const h=location.hash.slice(1);if(!h)return;history.replaceState(null,'',location.pathname);
- const m=/^record=([a-z]+)$/.exec(h);if(h!=='settings'&&!m)return;setOpen=true;render();if(!m)return;
- openSnd();await loadSnd();if(SND)recOpen(m[1]==='all'?'':m[1])}
+ const m=/^record=([a-z0-9]+)$/.exec(h);if(h!=='settings'&&!m)return;setOpen=true;render();if(!m)return;
+ openSnd();await loadSnd();if(!SND)return;if(/^[0-9]+$/.test(m[1]))scrOpen();recOpen(m[1]==='all'?'':m[1])}
 function renderSndSet(){const n=S.sounds||0;document.querySelectorAll('#annc button').forEach(b=>{b.classList.toggle('on',b.dataset.v===S.announcer);b.disabled=b.dataset.v==='mine'&&!n});
  document.querySelectorAll('#eachd button').forEach(b=>b.classList.toggle('on',b.dataset.v===S.each_dart));
  $('sndnote').textContent=n?`${n} sound${n===1?'':'s'} loaded. Computer voice fills in anything missing.`:'No sounds of your own yet. The computer voice does the calls.'}

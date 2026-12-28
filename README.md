@@ -165,7 +165,8 @@ play on the phone / TV page with its voice on, or else on the computer itself (o
 Raspberry Pi OS). **Record** next to a missing call
 records it there and then. Browsers only give the microphone to a secure page, so it opens the same page at
 `https://<the same address>:8443`; the certificate is made on your own computer, so the browser warns that the
-connection isn't private and you carry on past it. They're kept in the `sounds/` folder on the computer and never uploaded to GitHub.
+connection isn't private and you carry on past it. **Change** next to any sound (**See all** for the scores)
+records over it, swaps its WAV or removes it, and can put the old one back. They're kept in the `sounds/` folder on the computer and never uploaded to GitHub.
 **Settings > Sound** also switches between your sounds and the computer voice, and how each dart is called.
 
 A **180** flashes the screen and the web page. It can flash the light too, set in `lights:` in
