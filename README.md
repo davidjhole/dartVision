@@ -141,6 +141,9 @@ On a Pi with no screen it runs like that automatically (or use `play --headless`
 set up and calibrated from the same page (**Settings**), so a headless Pi never needs VNC.
 `--port 8090` changes the port, `--no-web` turns it off.
 
+The screen stays on while a game is being played, once you've tapped the page since opening it (browsers
+need a tap first). It can switch off as usual in the menu, or after 30 minutes with no darts or taps.
+
 ### The caller (voice) and 180 flash
 After each turn the score is called out like a darts caller: "One hundred and eighty!", "No score",
 "Bust", "Dave, you require 40", "Game shot, and the leg!". It speaks on the computer running

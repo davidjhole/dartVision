@@ -3,16 +3,8 @@
 Newest first. The update checker shows the section for the version you're updating to.
 
 ## Unreleased
-- **Test the scoring** (Settings, under Accuracy): scores the saved test darts again with the version that's
-  running. It shows how many come out right, which darts are fixed or broken since the last version tested,
-  with their pictures, and how each version did over time. No terminal needed.
-- **A permanent test set for improving the scoring** (`recordings/testset/`): every dart it got wrong and a
-  few it read right for each score are kept for good, up to 1 GB on top of the 2 GB of recordings. It fills
-  itself while you play, and picks up the darts already saved the first time it starts. `record: testset_mb:`
-  changes the size.
-- **`replay` scores saved darts exactly like a game does.** It had its own copy of the scoring, which missed
-  the newer rule for darts outside the double. With no folder given it runs the test set, says which darts are
-  fixed or broken compared with the game, and `--save` / `--against` compare two versions or settings.
+- **The screen stays on during a game** on a phone or iPad, also when dartvision is opened from the home screen.
+  Tap the page once after opening it (browsers need that). It can switch off again in the menu, or after 30 minutes with no darts or taps.
 - **Change any announcer sound** (Settings > Announcer sounds): **Change** records over it, swaps its WAV or removes
   it, and **See all** opens every score so you can change just one. **Put the old one back** undoes the last change.
 - **The bullseye is shown as BULL and the outer bull as OB** instead of DB and SB: in the turn, the checkout, "Darts it got wrong" and Storage.
@@ -25,6 +17,16 @@ Newest first. The update checker shows the section for the version you're updati
   `gameon.wav`, `gameshot.wav` ...) and they're played instead of the computer voice, which still says any call
   you have no clip for. **Settings > Sound** switches between the two, and chooses how each dart is called:
   its score ("Sixty"), its name ("Treble twenty") or not at all. The sounds stay on the computer.
+- **Test the scoring** (Settings, under Accuracy): scores the saved test darts again with the version that's
+  running. It shows how many come out right, which darts are fixed or broken since the last version tested,
+  with their pictures, and how each version did over time. No terminal needed.
+- **A permanent test set for improving the scoring** (`recordings/testset/`): every dart it got wrong and a
+  few it read right for each score are kept for good, up to 1 GB on top of the 2 GB of recordings. It fills
+  itself while you play, and picks up the darts already saved the first time it starts. `record: testset_mb:`
+  changes the size.
+- **`replay` scores saved darts exactly like a game does.** It had its own copy of the scoring, which missed
+  the newer rule for darts outside the double. With no folder given it runs the test set, says which darts are
+  fixed or broken compared with the game, and `--save` / `--against` compare two versions or settings.
 - **Storage screen** (Settings > Storage): how full the SD card is, and what dartvision has saved on it: throw
   pictures, games, results, calibration and the program itself. Tap one for its files, newest or biggest
   first, and a session for its darts. It only looks: nothing can be deleted there.

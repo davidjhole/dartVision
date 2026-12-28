@@ -247,3 +247,15 @@ def test_quit_isnt_held_up_with_no_phone_open():
 def test_page_handles_lost_connection(base):
     body = get(base, "/")[2]
     assert b'id="lost"' in body and b"Lost connection" in body and b"location.reload" in body
+
+
+# -------------------------------------------------------- the screen stays on during a game
+def test_page_carries_the_stay_awake_video():
+    """Safari only keeps the screen on for a video that has sound, isn't muted and doesn't have loop."""
+    import base64
+    import re
+    tag = re.search(r'<video id="awake"[^>]*>', web.PAGE).group(0)
+    data = base64.b64decode(re.search(r'base64,([^"]+)"', tag).group(1))
+    assert data[4:8] == b"ftyp" and b"avc1" in data and b"mp4a" in data
+    attrs = re.sub(r'"[^"]*"', "", tag).split()
+    assert "playsinline" in attrs and "loop" not in attrs and "muted" not in attrs
