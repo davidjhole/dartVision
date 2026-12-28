@@ -226,9 +226,10 @@ def cmd_play(args):
     from .games import MODES
     from .menu import Menu
     from .recorder import Recorder, set_label, accept_if_unlabelled
-    from .board import parse_score
+    from .board import parse_score, shown
     from . import ui
     from .caller import TurnWatcher, Speaker, phrase, sound_name
+    from .clips import Clips
     from .lights import Lights
     from .gamelog import GameLog
     cfg = load_config(args.config)
@@ -292,33 +293,37 @@ def cmd_play(args):
 
     # ---- caller (voice) and 180 flash
     vcfg = cfg["voice"]
-    watcher = TurnWatcher(vcfg.get("each_dart", "segment"))
+    clips = Clips("sounds", vcfg.get("each_dart", "segment"))     # your own announcer sounds
+    watcher = TurnWatcher(clips.each_dart)
     speaker = Speaker(vcfg["engine"] if vcfg["enabled"] else "off", warm=vcfg.get("warm", True))
     vout = str(vcfg.get("output", "auto")).lower()
-    if vcfg["enabled"] and vout in ("auto", "computer", "both") and not speaker.available:
+    if vcfg["enabled"] and vout in ("auto", "computer", "both") and not (speaker.available or (clips.on and speaker.play)):
         print("voice: no speech program found on this computer"
               + (" (install one: sudo apt install espeak-ng)" if sys.platform.startswith("linux") else "")
               + " - the phone / TV page can still speak")
     lights = Lights(cfg["lights"])
     calls, call_n, flash_at = [], 0, 0.0
 
-    def announce(text, flash=False, sound=""):
+    def announce(text, flash=False, sound="", play=()):
         """Say one call (computer and / or phone page) and flash the screen, page and light for a 180.
-        sound: the call's fixed name (caller.sound_name), for recorded announcer clips later."""
+        sound: the call's fixed name (caller.sound_name). play: your clips that say it (clips.pick),
+        instead of the computer voice."""
         nonlocal call_n, flash_at
         if flash:
             flash_at = time.time()
             lights.flash()
         call_n += 1
-        calls.append({"n": call_n, "text": text, "flash": bool(flash), "sound": sound})
+        calls.append({"n": call_n, "text": text, "flash": bool(flash), "sound": sound,
+                      "play": [f"{n}?v={clips.have.get(n, '')}" for n in play]})
         del calls[:-8]
         here = bool(text) and (vout in ("computer", "both") or (vout == "auto" and not (url and web.voice_listening())))
         if here:
-            speaker.say(text)
+            speaker.say(text, [clips.path(n) for n in play])
         if text and pace.dart_at and time.monotonic() - pace.dart_at < 15:
             where = []
             if here:
-                where.append(f"this computer ({speaker.mode})" if speaker.available else "this computer (no voice program)")
+                where.append("this computer (your sounds)" if play and speaker.play else
+                             f"this computer ({speaker.mode})" if speaker.available else "this computer (no voice program)")
             if url and vout != "computer" and web.voice_listening():
                 where.append("the phone / TV page (it checks every 0.25 s, then the phone's own voice)")
             print(f"timing: called '{text}' {time.monotonic() - pace.dart_at:.2f} s after the dart hit the board"
@@ -326,12 +331,13 @@ def cmd_play(args):
             pace.dart_at = 0.0
 
     def run_caller():
+        watcher.each_dart = clips.each_dart          # Settings can change it between games
         for ev in watcher.observe(game if screen == "play" else None):
             if not vcfg["enabled"] or (ev["kind"] == "require" and not vcfg.get("require", True)):
                 text = ""
             else:
                 text = phrase(ev)
-            announce(text, ev.get("flash"), sound_name(ev))
+            announce(text, ev.get("flash"), sound_name(ev), clips.pick(ev) if text else ())
 
     def test_flash():
         """The 'Test 180 flash' button: the whole 180 celebration, without throwing one."""
@@ -339,7 +345,9 @@ def cmd_play(args):
             print("testing the 180 flash (light, screen and phone)")
         else:
             print("testing the 180 flash - no light set up (lights: in config.yaml), so screen and phone only")
-        announce("One hundred and eighty!" if vcfg["enabled"] else "", True, "score_180")
+        on = vcfg["enabled"]
+        announce("One hundred and eighty!" if on else "", True, "score_180",
+                 clips.pick({"kind": "score", "total": 180}) if on else ())
 
     def log_result(kind, extra=None):
         try:
@@ -433,7 +441,7 @@ def cmd_play(args):
             if d:
                 set_label(d, lab, "entered")
             pending_unknown = None
-            status = f"entered {lab}"
+            status = f"entered {shown(lab)}"
         else:
             game.set_dart(i, lab, pts)
             if i < len(turn_recs) and turn_recs[i]:
@@ -441,7 +449,7 @@ def cmd_play(args):
                 set_label(turn_recs[i], lab, "corrected")
             if i < len(marks) and marks[i]:
                 marks[i] = (marks[i][0], marks[i][1], lab)
-            status = f"dart {i + 1} corrected to {lab}"
+            status = f"dart {i + 1} corrected to {shown(lab)}"
         print(f"[{game.player}] {status}")
 
     def recalibrated(name):
@@ -545,6 +553,9 @@ def cmd_play(args):
         if t == "calibrated":
             recalibrated(str(a.get("cam", "")))
             return
+        if t in ("announcer", "each_dart"):       # Settings > Sound
+            clips.choose(t, a.get("v"))
+            return
         if t == "test_flash":
             test_flash()
             return
@@ -602,6 +613,7 @@ def cmd_play(args):
     def web_state():
         common = {"log": logbuf.for_web(40), "health": monitor.for_web() if monitor else None,
                   "update_note": UPDATE.get("note", ""), "calls": calls, "web_voice": bool(vcfg["enabled"]) and vout != "computer",
+                  "port": args.port, "secure": secure, "announcer": "mine" if clips.on else "computer", "each_dart": clips.each_dart, "sounds": len(clips.have),
                   "can_calibrate": bool(cams), "uncalibrated": [c.name for c in cams if c.name not in cals],
                   "can_setup": camsetup is not None, "no_cameras": not cams, "setup_note": setup_note,
                   "ready": ready(), "not_ready": "" if ready() else not_ready_reason(),
@@ -615,15 +627,16 @@ def cmd_play(args):
         return {"screen": "play", "status": status, **common, "game": {
             "title": getattr(game, "mode_title", game.name) +
                      (f"   first to {game.legs_to_win} legs" if game.legs_to_win > 1 else ""),
-            "players": [{"name": p, "big": game.card(p)[0], "small": game.card(p)[1], "legs": game.legs[p],
+            "players": [{"name": p, "darts": game.darts_this_leg(p), "big": game.card(p)[0], "small": game.card(p)[1], "legs": game.legs[p],
                          "active": i == game.cur} for i, p in enumerate(game.players)],
-            "player": game.player, "turn": game.turn, "total": sum(x for _, x in game.turn),
+            "player": game.player, "turn": [(shown(lab), pts) for lab, pts in game.turn], "total": sum(x for _, x in game.turn),
             "hint": game.hint(), "bust": game.bust, "leg_winner": game.leg_winner,
             "match_winner": game.match_winner, "legs_to_win": game.legs_to_win,
             "table": game.table(), "marks": mk}}
 
     url = None
     camsetup, setup_scan, setup_note = None, False, ""
+    secure = 0                      # the https page's port
     want = None                     # "restart" / "exit": leave the loop (settings page buttons)
     version = ver.full()
     scoring_test = None             # Settings > Test the scoring
@@ -644,7 +657,9 @@ def cmd_play(args):
             from .replay import ScoringTest
             scoring_test = ScoringTest(os.path.join(cfg["record_dir"], TESTSET), cfg["detection"], version)
             web.set_scoring_test(scoring_test)
-            web.set_storage({"config": args.config, "max_mb": rcfg.get("max_mb", 2000),
+            web.set_clips(clips)
+            secure = web.start_secure(port=8443 if args.port == 8080 else args.port + 1)      # for recording sounds
+            web.set_storage({"config": args.config, "sounds": clips.folder, "max_mb": rcfg.get("max_mb", 2000),
                              "testset_mb": rcfg.get("testset_mb", 1000)})
             print(f"\nScoreboard / remote: open  {url}  on a phone, iPad or TV (same Wi-Fi)\n")
     headless = args.headless
@@ -687,9 +702,9 @@ def cmd_play(args):
                 res = game.add_dart(ev["label"], ev["points"])
                 pace.dart_at = tracker.moved_at or time.monotonic()
                 if res == "turn_full":
-                    status = f"extra dart seen ({ev['label']}) - ignored"
+                    status = f"extra dart seen ({shown(ev['label'])}) - ignored"
                 else:
-                    status = f"{ev['label']} ({ev['points']})  from {ev['cams_used']} cam(s)"
+                    status = f"{shown(ev['label'])} ({ev['points']})  from {ev['cams_used']} cam(s)"
                     if res == "bust":
                         status += "  BUST"
                     if saved is None and rec:            # save: unknown - keep it in case it's corrected
@@ -903,7 +918,7 @@ def _draw_entry_box(img, title, text):
     cv2.rectangle(img, (x0 + 20, y0 + 62), (x0 + bw - 20, y0 + 122), (60, 60, 60), -1)
     caret = "_" if int(time.time() * 2) % 2 else " "
     cv2.putText(img, text + caret, (x0 + 32, y0 + 108), cv2.FONT_HERSHEY_SIMPLEX, 1.4, (0, 230, 255), 3, cv2.LINE_AA)
-    cv2.putText(img, "e.g. T20  D16  5  SB  DB  MISS     Enter = save   Esc = cancel",
+    cv2.putText(img, "e.g. T20  D16  5  OB  BULL  MISS     Enter = save   Esc = cancel",
                 (x0 + 20, y0 + 160), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (190, 190, 190), 1, cv2.LINE_AA)
 
 

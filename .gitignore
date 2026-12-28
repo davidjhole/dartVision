@@ -2,6 +2,8 @@
 config.yaml
 calib/
 recordings/
+sounds/
+secure/
 .venv/
 venv/
 __pycache__/

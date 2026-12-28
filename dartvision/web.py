@@ -31,6 +31,7 @@ _report = {"fn": None}
 _rec = {"root": None, "current": None, "save": "all"}
 _test = {"h": None}
 _storage = {}
+_clips = {"h": None}
 
 
 def set_report(fn):
@@ -62,6 +63,12 @@ def set_storage(opts):
     max_mb and testset_mb. Served at /rec/storage and /rec/storage/session?id=SESSION."""
     _storage.clear()
     _storage.update(opts)
+
+
+def set_clips(c):
+    """Your own announcer sounds (clips.Clips; None turns it off): /sounds/list, /sounds/play/NAME,
+    and the Announcer sounds screen's POSTs, /sounds/add?name=FILE (the file is the body) and /sounds/clear."""
+    _clips["h"] = c
 
 
 def set_camsetup(c):
@@ -183,6 +190,8 @@ class _Handler(BaseHTTPRequestHandler):
             self._calib_get()
         elif self.path.startswith("/rec/"):
             self._rec_get()
+        elif self.path.startswith("/sounds/"):
+            self._sounds_get()
         elif self.path.startswith("/setup/frame"):
             c = _camsetup["h"]
             idx = parse_qs(urlparse(self.path).query).get("index", [""])[0]
@@ -218,6 +227,34 @@ class _Handler(BaseHTTPRequestHandler):
             q = parse_qs(u.query)
             return self._json(200, {"lines": recorder.wires(root, q.get("id", [""])[0], q.get("cam", [""])[0])})
         self._send(404, "not found", "text/plain")
+
+    def _sounds_get(self):
+        c, p = _clips["h"], urlparse(self.path).path
+        if c is not None and p == "/sounds/list":
+            return self._json(200, c.summary())
+        wav = c.read(p[len("/sounds/play/"):]) if c is not None and p.startswith("/sounds/play/") else None
+        if wav is None:
+            return self._send(404, "no such sound", "text/plain")
+        self._send(200, wav, "audio/wav")
+
+    def _sounds_post(self, n):
+        from .clips import MAX_BYTES
+        c, u = _clips["h"], urlparse(self.path)
+        if c is None:
+            return self._json(404, {"ok": False, "error": "announcer sounds aren't available"})
+        if n > MAX_BYTES:
+            self.close_connection = True
+            return self._json(413, {"ok": False, "error": "the file is too big"})
+        body, q = self.rfile.read(n), parse_qs(u.query)
+        try:
+            if u.path == "/sounds/clear":
+                c.clear()
+                return self._json(200, {"ok": True})
+            return self._json(200, {"ok": True, "name": c.add(q.get("name", [""])[0], body, "recorded" in q)})
+        except ValueError as e:
+            return self._json(400, {"ok": False, "error": str(e)})
+        except OSError as e:
+            return self._json(500, {"ok": False, "error": f"couldn't save it ({e.strerror or e})"})
 
     def _json(self, code, obj):
         self._send(code, json.dumps(obj), "application/json")
@@ -268,6 +305,8 @@ class _Handler(BaseHTTPRequestHandler):
         self._send(404, "not found", "text/plain")
 
     def do_POST(self):
+        if urlparse(self.path).path in ("/sounds/add", "/sounds/clear"):
+            return self._sounds_post(int(self.headers.get("Content-Length", 0) or 0))
         if self.path not in ("/action", "/calib/preview", "/calib/measure", "/calib/line_up", "/calib/save"):
             return self._send(404, "not found", "text/plain")
         n = int(self.headers.get("Content-Length", 0) or 0)
@@ -288,6 +327,36 @@ class _Handler(BaseHTTPRequestHandler):
 
 
 server = None
+_secure = {"srv": None}
+
+
+class _SecureHandler(_Handler):
+    timeout = 30                    # a connection that never says anything doesn't keep its thread
+
+
+class _SecureServer(ThreadingHTTPServer):
+    def handle_error(self, request, client_address):
+        pass                        # browsers hang up while they show their warning: not worth a traceback
+
+
+def start_secure(folder="secure", port=8443, host="0.0.0.0"):
+    """The same page over https, for recording announcer sounds (browsers only give the microphone to a
+    secure page). Returns its port, or 0 if it can't be started."""
+    from .secure import context
+    ctx = context(folder)
+    if ctx is None:
+        return 0
+    try:
+        srv = _SecureServer((host, port), _SecureHandler)
+    except OSError as e:
+        print(f"secure page for recording sounds not started (port {port}: {e})")
+        return 0
+    # the handshake happens in each connection's own thread, so a slow one can't hold the others up
+    srv.socket = ctx.wrap_socket(srv.socket, server_side=True, do_handshake_on_connect=False)
+    srv.daemon_threads = True
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    _secure["srv"] = srv
+    return srv.server_address[1]
 
 
 def start(port=8080, host="0.0.0.0"):
@@ -307,6 +376,10 @@ def start(port=8080, host="0.0.0.0"):
 
 def stop():
     global server
+    sec, _secure["srv"] = _secure["srv"], None
+    if sec:
+        sec.shutdown()
+        sec.server_close()
     if server:
         server.shutdown()
         server.server_close()
@@ -351,6 +424,7 @@ input{font:inherit;flex:1;padding:12px;border-radius:12px;border:1px solid var(-
 .pturn b{color:var(--text);font-size:22px;font-weight:900;margin-left:4px}
 .pname{font-weight:800;font-size:clamp(18px,3vw,30px)}
 .psmall{color:var(--muted);font-size:14px}
+.pdarts{font-weight:700;font-size:16px}
 .pbig{font-weight:900;font-size:clamp(44px,8vw,84px);letter-spacing:-1px;line-height:1.05}
 .pcard.on .pbig{color:var(--accent)}
 .dots span{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--dim);margin-right:5px}
@@ -427,10 +501,10 @@ table.cr td.n{color:var(--text)} table.cr td.closed{color:var(--dim)}
 .accpics img{width:100%;display:block}
 .acctip{position:absolute;width:26px;height:26px;margin:-13px 0 0 -13px;border:3px solid var(--bad);border-radius:50%}
 /* the whole screen, no page scroll: only the list scrolls. Tall screens: picture above the list; wide: beside it */
-#acco,#cmpo,#sto{position:fixed;inset:0;z-index:5;background:var(--bg);display:flex;flex-direction:column;gap:10px;
+#acco,#cmpo,#sto,#snd,#reco{position:fixed;inset:0;z-index:5;background:var(--bg);display:flex;flex-direction:column;gap:10px;
 padding:max(12px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}
-#acco h2,#cmpo h2,#sto h2{margin:0;flex:1}
-#acco .small,#cmpo .small,#sto .small{color:var(--muted)}
+#acco h2,#cmpo h2,#sto h2,#snd h2{margin:0;flex:1}
+#acco .small,#cmpo .small,#sto .small,#snd .small{color:var(--muted)}
 .accbody{flex:1;min-height:0;display:flex;flex-direction:column;gap:10px}
 #accview,#cmpview{flex:none;display:flex;flex-direction:column;min-width:0}
 #acclist,#cmplist{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain}
@@ -454,6 +528,24 @@ padding:max(12px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) 
 #sto.one #stocard,#sto.one #stokinds,#sto.one #storef,#sto:not(.one) #stofiles,#sto:not(.one) #stoback{display:none}
 @media(min-width:900px){#sto #stocard,#sto #stokinds,#sto #stofiles,#sto #storef{display:block!important} #sto #stoback{display:none!important}
 .sbody{overflow:hidden;display:grid;grid-template:auto minmax(0,1fr)/2fr 3fr;gap:4px 14px} #stocard{grid-column:span 2} #stokinds,#stofiles{overflow:auto}}
+/* Announcer sounds */
+.sg{display:flex;gap:4px} .sg button{padding:8px 11px;font-size:14px;background:#3a3f45} .sg button.on{background:var(--good);color:#111;font-weight:800}
+.sg button:disabled{opacity:.4;cursor:default}
+#sndbody{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain} #snd .frow button{font-size:14px;padding:8px 12px;flex:none}
+#snd .frow .small{overflow-wrap:anywhere} #snd .frow .small.warn{margin:0;color:var(--accent)} #sndbody .start{margin-top:10px}
+@media(max-width:599px){.opt.st{flex-direction:column;align-items:stretch;gap:8px} .st .sg button{flex:1}}
+@media(min-width:900px){#sndrows{display:grid;grid-template-columns:1fr 1fr;gap:4px 18px}}
+@media(max-width:899px){#sndrows{display:flex;flex-direction:column} #sndmiss{order:-1}}
+button.opt{width:100%;padding:12px 14px;text-align:left} .more span+span{color:var(--muted)}
+#sndall{margin:0 0 8px;font-weight:800}
+#reco{align-items:center} #reco>*{width:100%;max-width:520px}
+#recn{flex:1;text-align:center} #reco .small{color:var(--muted)} .recc{text-align:center;margin-top:14px;min-height:36px}
+.say{font-weight:900;font-size:44px;line-height:1.1;text-align:center;margin:36px 0 30px} .say .small{font-weight:400;margin-bottom:8px}
+#recb{display:block;margin:0 auto;width:150px;height:150px;border-radius:50%;background:var(--bad);color:#fff;font-size:40px;line-height:1}
+#recb span{display:block;font-size:19px;font-weight:800;margin-top:8px}
+#recb.on{animation:rp 1s ease-in-out infinite alternate} @keyframes rp{to{box-shadow:0 0 0 14px rgba(230,60,60,.3)}}
+#recw{display:flex;gap:4px;align-items:center;justify-content:center;height:80px;background:var(--panel);border-radius:14px;margin-bottom:12px} #recw i{width:6px;border-radius:3px;background:var(--good)}
+.three{display:grid;grid-template-columns:1fr 1fr 1.5fr;gap:8px} #reckeep{background:var(--good);color:#111;font-weight:800}
 .accsvg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .dot{display:inline-block;width:14px;height:14px;border-radius:50%;flex:none;vertical-align:-1px}
 .tabs .dot{margin-right:7px}
@@ -528,6 +620,10 @@ font-weight:900;font-size:min(40vw,60vh);color:var(--accent);border:24px solid v
   <button class="calbtn hidden" id="tstbtn" onclick="openTest()">Test the scoring</button>
   <div class="sub">Sound</div>
   <div class="opt"><span>Caller's voice on this phone / screen</span><button class="vbtn" onclick="toggleVoice()">Voice off</button></div>
+  <div class="opt st"><span>Announcer</span><span class="sg" id="annc"><button data-v="mine" onclick="act({type:'announcer',v:'mine'})">My sounds</button><button data-v="computer" onclick="act({type:'announcer',v:'computer'})">Computer voice</button></span></div>
+  <div class="opt st"><span>Call each dart</span><span class="sg" id="eachd"><button data-v="points" onclick="act({type:'each_dart',v:'points'})">Sixty</button><button data-v="segment" onclick="act({type:'each_dart',v:'segment'})">Treble twenty</button><button data-v="off" onclick="act({type:'each_dart',v:'off'})">Off</button></span></div>
+  <button class="opt more" onclick="openSnd()"><span>Announcer sounds</span><span>&rsaquo;</span></button>
+  <div class="small" id="sndnote" style="margin-top:6px"></div>
   <div class="sub">Light</div>
   <button id="tflash" class="calbtn" style="font-weight:800;color:var(--accent)" onclick="act({type:'test_flash'})">Test 180 flash</button>
   <div class="sub">Log and health</div>
@@ -621,6 +717,28 @@ font-weight:900;font-size:min(40vw,60vh);color:var(--accent);border:24px solid v
 <div id="sto" class="hidden">
   <div class="row"><button id="stoback" onclick="stoPick('')">&lsaquo; Back</button><h2 id="stot">Storage</h2><button id="storef" onclick="loadSto()">Refresh</button><button onclick="closeSto()">Close</button></div>
   <div class="sbody" id="stobody"><div id="stocard"></div><div id="stokinds"></div><div id="stofiles"></div></div></div>
+<div id="snd" class="hidden">
+  <div class="row"><h2>Announcer sounds</h2><button onclick="closeSnd()">Close</button></div>
+  <div id="sndbody"><div class="scard"><span id="sndn"></span><div class="small">Name files by what they say: 60.wav, bust.wav, gameon.wav</div>
+   <button class="start" id="sndadd" onclick="sndPick('')">Add sounds</button>
+   <div class="small" id="sndmsg" style="margin-top:6px"></div></div>
+   <input type="file" id="sndf" class="hidden" accept=".wav,audio/wav,audio/x-wav" multiple onchange="sndUp(this)">
+   <div id="sndrows"></div>
+   <button class="calbtn hidden" id="snddel" style="color:var(--bad)" onclick="sndClear()">Remove all sounds</button></div></div>
+<div id="reco" class="hidden">
+  <div class="row"><button onclick="recClose()">&lsaquo; List</button><span class="small" id="recn"></span><button id="recskip" onclick="recNext()">Skip</button></div>
+  <div class="say"><div class="small">Say</div><span id="recsay"></span></div>
+  <div id="recgo"><button id="recb" onclick="recTap()"></button></div>
+  <div id="rectake"><div id="recw"></div><div class="three"><button onclick="recPlay()">&#9654; Play</button><button onclick="recRedo()">Redo</button><button id="reckeep" onclick="recKeep()"></button></div></div>
+  <div class="small recc" id="recmsg"></div></div>
+<div id="mico" class="overlay hidden"><div class="panel">
+  <h2>Turn on the microphone</h2>
+  <p>Your browser only lets a secure page use the microphone, so dartvision has one just for recording.</p>
+  <p>It will warn you that <b>the connection isn't private</b>. That's expected: the page comes from your own computer, not the internet.</p>
+  <p><b>iPhone, or Safari:</b> tap Show Details, then visit this website.<br><b>Chrome:</b> tap Advanced, then Proceed.</p>
+  <p>Then tap <b>Allow</b> when it asks for the microphone.</p>
+  <button class="start" style="margin-top:4px;background:var(--good);color:#111" onclick="micGo()">Continue</button>
+  <button style="width:100%;margin-top:8px" onclick="$('mico').classList.add('hidden')">Cancel</button></div></div>
 <div id="logo" class="overlay hidden" onclick="if(event.target===this)toggleLog()"><div class="panel logp">
   <h2>Log</h2>
   <div class="hcard" id="hcard"></div>
@@ -634,14 +752,31 @@ font-weight:900;font-size:min(40vw,60vh);color:var(--accent);border:24px solid v
 let voiceOn=false, lastCall=null, flashT=0;
 try{voiceOn=localStorage.getItem('dv_voice')==='1'}catch(e){}
 function updV(){document.querySelectorAll('.vbtn').forEach(b=>{b.textContent=voiceOn?'Voice on':'Voice off';b.classList.toggle('on',voiceOn)})}
+// Calls are said one after another: your clips through one audio player, words by the phone's own voice.
+// Browsers only allow sound after a tap, so the player is started by the first tap on the page.
+let AC=null, sayQ=Promise.resolve(), waiting=0;const bufs=new Map();
+function audioOn(){try{if(!AC){AC=new (window.AudioContext||window.webkitAudioContext)();
+  if(navigator.audioSession)navigator.audioSession.type='playback'}      // iPhone: play even with the silent switch on
+ if(AC.state!=='running')AC.resume().catch(()=>{})}catch(e){}}
+addEventListener('click',()=>{if(voiceOn)audioOn()},true);
+async function clipBuf(n){if(bufs.has(n))return bufs.get(n);const r=await fetch('/sounds/play/'+n);if(!r.ok)throw 0;
+ const d=await r.arrayBuffer(),b=await new Promise((ok,no)=>AC.decodeAudioData(d,ok,no));bufs.set(n,b);return b}
+async function playClips(l){if(!AC||AC.state!=='running')throw 0;const B=await Promise.all(l.map(clipBuf));
+ for(const b of B)await new Promise(ok=>{const s=AC.createBufferSource();s.buffer=b;s.connect(AC.destination);s.onended=ok;s.start();
+  setTimeout(ok,b.duration*1000+500)})}
+function spoken(){return new Promise(ok=>{const t0=Date.now(),i=setInterval(()=>{let b=false;try{b=speechSynthesis.speaking||speechSynthesis.pending}catch(e){}
+ if((!b&&Date.now()-t0>250)||Date.now()-t0>8000){clearInterval(i);ok()}},60)})}
+function sayCall(x){if(waiting>3)return;waiting++;     // fell behind: skip it
+ sayQ=sayQ.then(async()=>{try{if(!voiceOn)return;if(x.play&&x.play.length)try{await playClips(x.play);return}catch(e){}
+  if(x.text){speak(x.text);await spoken()}}finally{waiting--}})}
 function speak(t){try{const u=new SpeechSynthesisUtterance(t);u.lang='en-GB';
  const v=speechSynthesis.getVoices().find(v=>v.lang==='en-GB');if(v)u.voice=v;speechSynthesis.speak(u)}catch(e){}}
 function toggleVoice(){voiceOn=!voiceOn;try{localStorage.setItem('dv_voice',voiceOn?'1':'0')}catch(e){}
- if(voiceOn)speak('Voice on');else try{speechSynthesis.cancel()}catch(e){} updV();poll()}
+ if(voiceOn){audioOn();speak('Voice on')}else try{speechSynthesis.cancel()}catch(e){} updV();poll()}
 function flash(){$('flash').classList.remove('hidden');clearTimeout(flashT);flashT=setTimeout(()=>$('flash').classList.add('hidden'),3000)}
 function calls(s){const c=s.calls||[],top=c.length?c[c.length-1].n:0;
  if(lastCall===null||top<lastCall){lastCall=top;return}
- c.filter(x=>x.n>lastCall).forEach(x=>{if(voiceOn&&s.web_voice)speak(x.text);if(x.flash)flash()});lastCall=top}
+ c.filter(x=>x.n>lastCall).forEach(x=>{if(voiceOn&&s.web_voice)sayCall(x);if(x.flash)flash()});lastCall=top}
 let S={}, V=-1, kpDart=0, mult='S', hideBanner=false, lastLeg='';
 const $=id=>document.getElementById(id);
 const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -909,6 +1044,98 @@ function renderSto(msg){const one=STO&&stoKind;$('sto').classList.toggle('one',!
   (I.map(x=>{const s=stoSub[x.file];return `<div class="frow${x.open?' op':''}"${x.open?` onclick="stoOpen('${x.file}')"`:''}>${x.open?`<span class="ch">${s?'&#9662;':'&#9656;'}</span>`:''}<span class="nm"><b>${esc(x.title||whenText(x.when)||x.file)}</b> <span>${esc(x.detail)}</span><div class="small">${esc(x.file)}</div></span><span class="sz">${sizeText(x.bytes)}</span></div>`+
    (!x.open||!s?'':s==='load'?'<div class="small" style="margin:0 0 8px 36px">Looking...</div>':s==='bad'?'<div class="small" style="margin:0 0 8px 36px">Couldn\'t open it. It may have just been deleted to make room.</div>':s.map(line).join(''))}).join('')||'<div class="small">Nothing saved yet.</div>')}
 addEventListener('resize',()=>{if(STO&&!$('sto').classList.contains('hidden'))renderSto()});
+// ---------------------------------------------------------------- announcer sounds
+let SND=null, sndBusy=false;
+const sndMsg='Pick as many files as you like in one go.';
+function openSnd(){$('snd').classList.remove('hidden');document.documentElement.style.overflow='hidden';if(!sndBusy)$('sndmsg').textContent=sndMsg;loadSnd()}
+function closeSnd(){if(location.protocol==='https:'&&S.port){location.href=`http://${location.hostname}:${S.port}/#settings`;return}
+ $('snd').classList.add('hidden');document.documentElement.style.overflow=''}
+async function loadSnd(){try{const r=await fetch('/sounds/list',{cache:'no-store'});if(!r.ok)throw 0;SND=await r.json()}catch(e){SND=null}renderSnd()}
+function renderSnd(){if(!SND){$('sndn').innerHTML="<span class=\"warn\">Couldn't load the list. Close this and try again.</span>";$('sndrows').innerHTML='';return}
+ $('sndn').innerHTML=`<b>${SND.count}</b> sound${SND.count===1?'':'s'} loaded`;
+ const btn=(r,k,i)=>k?`${r.redo?`<button onclick="recOpen('${r.key}')">Redo</button>`:''}<button onclick="sndPlay('${k}',${i})">&#9654; Play</button>`:
+  `${r.key?`<button onclick="recOpen('${r.key}')">&#9679; Record</button>`:''}<button onclick="sndPick('${r.key||''}')">Add</button>`;
+ const row=(r,k,i)=>`<div class="frow"><span class="nm">${esc(r.name)}<div class="small${r.warn?' warn':''}">${esc(r.note)}</div></span>${btn(r,k,i)}</div>`;
+ const sec=(t,L,k,top)=>L.length?`<div class="sub">${t}</div>${top||''}`+L.map((r,i)=>row(r,k,i)).join(''):'';
+ const n=SND.missing.filter(r=>r.key).length,all=n>1?`<button class="calbtn" id="sndall" onclick="recOpen('')">&#9679; Record the ${n} missing ones</button>`:'';
+ $('sndrows').innerHTML=`<div>${sec('Your sounds',SND.have,'have')}${sec('Not used',SND.unused,'unused')}</div><div id="sndmiss">${sec('Missing',SND.missing,'',all)}</div>`;
+ $('snddel').classList.toggle('hidden',!SND.count)}
+async function sndPlay(k,i){const p=SND[k][i].play,n=p[Math.floor(Math.random()*p.length)];audioOn();$('sndmsg').textContent='Playing '+n+'.wav';
+ try{if(AC.state!=='running')await AC.resume();await playClips([n+'?v='+SND.versions[n]])}catch(e){$('sndmsg').textContent="Couldn't play "+n+'.wav on this phone / screen'}}
+// key: the call it's for, so the one file picked needn't be named after it
+let sndKey='';function sndPick(key){sndKey=key;$('sndf').multiple=!key;$('sndf').click()}
+async function sndUp(el){const F=[...el.files],key=sndKey;el.value='';if(!F.length||sndBusy)return;sndBusy=true;$('sndadd').disabled=true;
+ let done=0,ok=0,at=0;const bad=[];
+ const one=async()=>{while(at<F.length){const f=F[at++];try{const r=await fetch('/sounds/add?name='+encodeURIComponent(key?key+'.wav':f.name),{method:'POST',body:f});
+   const j=await r.json();if(j.ok)ok++;else bad.push(f.name+': '+j.error)}catch(e){bad.push(f.name+": couldn't send it")}
+  $('sndmsg').textContent=`Adding ${++done} of ${F.length}...`}};
+ await Promise.all([one(),one(),one()]);
+ $('sndmsg').textContent=`Added ${ok} sound${ok===1?'':'s'}.`+(bad.length?` Not added: ${bad.slice(0,5).join('; ')}${bad.length>5?` and ${bad.length-5} more`:''}`:'');
+ sndBusy=false;$('sndadd').disabled=false;loadSnd();poll()}
+async function sndClear(){if(!confirm('Remove all your announcer sounds? The computer voice does the calls until you add them again.'))return;
+ let ok=false;try{ok=(await fetch('/sounds/clear',{method:'POST'})).ok}catch(e){} $('sndmsg').textContent=ok?'All removed.':"Couldn't remove them. Try again.";loadSnd();poll()}
+// ---- recording: the missing calls one after another, or just one
+let recL=[], recI=0, recTake=null, recMic=null, recRun=null, recWant='', recId=0;
+const micOK=()=>!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia);
+function recOpen(key){recWant=key;
+ if(!micOK()){if(location.protocol==='http:'&&S.secure)$('mico').classList.remove('hidden');else $('sndmsg').textContent="Can't record here: this browser won't let the page use a microphone.";$('sndbody').scrollTop=0;return}
+ recL=key?[...SND.missing,...SND.have].filter(r=>r.key===key):SND.missing.filter(r=>r.key);if(!recL.length)return;
+ recI=0;recTake=null;$('reco').classList.remove('hidden');recMsg();renderRec()}
+function micGo(){location.href=`https://${location.hostname}:${S.secure}/#record=${recWant||'all'}`}
+const recWords=r=>({gameshot:'Game shot'})[r.key]||r.name.replace('...','');
+function recMsg(t){$('recmsg').textContent=t||(recTake?(recI+1<recL.length?`Next: "${recWords(recL[recI+1])}"`:''):'Tap, say it, and it stops by itself when you go quiet.')}
+function renderRec(){const r=recL[recI],many=recL.length>1;$('recn').textContent=many?`${recI+1} of ${recL.length}`:'';$('recskip').style.visibility=many?'':'hidden';
+ $('recsay').textContent=recWords(r);$('recgo').classList.toggle('hidden',!!recTake);$('rectake').classList.toggle('hidden',!recTake);
+ $('recb').classList.toggle('on',!!recRun);$('recb').innerHTML=recRun?'&#9632;<span>Listening</span>':'&#9679;<span>Record</span>';
+ $('reckeep').textContent=recI+1<recL.length?'Keep, next':'Keep';
+ if(recTake){const x=recTake.x,n=30,w=Math.ceil(x.length/n);let h='';for(let i=0;i<n;i++){let m=0;for(let j=i*w;j<Math.min(x.length,(i+1)*w);j++)m=Math.max(m,Math.abs(x[j]));h+=`<i style="height:${Math.round(5+65*m)}px"></i>`}$('recw').innerHTML=h}}
+function recStop(){recId++;const r=recRun;recRun=null;if(r)r()}
+// Safari plays quietly while the microphone is on, so there it's let go after each one. Others keep it
+// until the list is closed, or they'd ask permission every time.
+function micOff(all){if(recMic&&(all||navigator.audioSession)){recMic.getTracks().forEach(t=>t.stop());recMic=null}
+ if(!recMic&&navigator.audioSession)navigator.audioSession.type='playback'}
+function recClose(){recStop();micOff(true);recTake=null;$('reco').classList.add('hidden');loadSnd()}
+function recNext(){recStop();recTake=null;if(recI+1>=recL.length)return recClose();recI++;recMsg();renderRec()}
+function recRedo(){recTake=null;recMsg();renderRec()}
+async function recTap(){if(recRun){recRun(true);return}const id=++recId;audioOn();recMsg('Getting the microphone...');
+ try{if(navigator.audioSession)navigator.audioSession.type='play-and-record';
+  if(!recMic||!recMic.active){const m=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:true,autoGainControl:true}});
+   if(id!==recId){m.getTracks().forEach(t=>t.stop());return}recMic=m}
+  await AC.resume()}catch(e){if(id===recId){micOff(true);recMsg(e.name==='NotAllowedError'?'The browser blocked the microphone. Allow it for this page, then tap Record again.':e.name==='NotFoundError'?'No microphone found on this device.':"Couldn't start the microphone. Tap Record to try again.")}return}
+ if(id!==recId)return;
+ // loud = clearly above the quietest moment so far; it ends after 0.9 s of quiet
+ const src=AC.createMediaStreamSource(recMic),sp=AC.createScriptProcessor(2048,1,1),B=[],L=[],dt=2048/AC.sampleRate;let first=-1,last=-1;
+ const end=ok=>{sp.onaudioprocess=null;src.disconnect();sp.disconnect();recRun=null;micOff();
+  if(ok===undefined)return;
+  const t=ok&&first>=0?recTidy(B,first,last,dt):null;recTake=t;recMsg(t?'':"Didn't hear anything. Tap Record and try again, a bit closer.");renderRec()};
+ sp.onaudioprocess=e=>{const x=new Float32Array(e.inputBuffer.getChannelData(0));let q=0;for(const v of x)q+=v*v;B.push(x);L.push(Math.sqrt(q/x.length));
+  const i=L.length-1,floor=Math.min(...L.slice(Math.round(0.1/dt)).filter(v=>v>0),0.02),on=Math.max(0.008,floor*3);
+  if(i*dt>0.1&&L[i]>on&&L[i-1]>on){if(first<0)first=i-1;last=i}
+  if(first>=0?(i-last)*dt>0.9||(i-first)*dt>6:i*dt>6)end(true)};
+ src.connect(sp);sp.connect(AC.destination);recRun=end;recMsg('Say it now.');renderRec()}
+// Cut to the words, and as loud as the other announcer sounds (they're about this level, peaks rounded off).
+function recTidy(B,first,last,dt){const N=B[0].length,all=new Float32Array(B.length*N);B.forEach((b,i)=>all.set(b,i*N));
+ const x=all.slice(Math.max(0,first*N-Math.round(0.12*AC.sampleRate)),Math.min(all.length,(last+1)*N+Math.round(0.2*AC.sampleRate)));
+ let q=0,n=0;for(let i=first*N;i<(last+1)*N;i++){q+=all[i]*all[i];n++}
+ const g=Math.min(30,0.18/Math.sqrt(q/n)),f=Math.round(0.02*AC.sampleRate);
+ for(let i=0;i<x.length;i++)x[i]=Math.tanh(x[i]*g)*Math.min(1,i/f,(x.length-1-i)/f);
+ return {x,rate:AC.sampleRate}}
+function recWav(t){const n=t.x.length,d=new DataView(new ArrayBuffer(44+2*n)),w=(o,s)=>[...s].forEach((c,i)=>d.setUint8(o+i,c.charCodeAt(0)));
+ w(0,'RIFF');d.setUint32(4,36+2*n,true);w(8,'WAVEfmt ');d.setUint32(16,16,true);d.setUint16(20,1,true);d.setUint16(22,1,true);d.setUint32(24,t.rate,true);
+ d.setUint32(28,2*t.rate,true);d.setUint16(32,2,true);d.setUint16(34,16,true);w(36,'data');d.setUint32(40,2*n,true);
+ for(let i=0;i<n;i++)d.setInt16(44+2*i,Math.round(t.x[i]*32767),true);return new Blob([d.buffer],{type:'audio/wav'})}
+async function recPlay(){if(!recTake)return;audioOn();try{await AC.resume();const b=AC.createBuffer(1,recTake.x.length,recTake.rate);b.getChannelData(0).set(recTake.x);
+  const s=AC.createBufferSource();s.buffer=b;s.connect(AC.destination);s.start()}catch(e){recMsg("Couldn't play it on this device.")}}
+async function recKeep(){const b=$('reckeep');if(!recTake||b.disabled)return;b.disabled=true;let j={error:"couldn't reach dartvision"};
+ try{j=await (await fetch('/sounds/add?recorded=1&name='+recL[recI].key+'.wav',{method:'POST',body:recWav(recTake)})).json()}catch(e){}
+ b.disabled=false;if(!j.ok){recMsg('Not saved: '+j.error+'. Tap Keep to try again.');return}recNext()}
+// Where the other page sent us: #record=... (this is the secure one) or #settings (back from it)
+async function fromLink(){const h=location.hash.slice(1);if(!h)return;history.replaceState(null,'',location.pathname);
+ const m=/^record=([a-z]+)$/.exec(h);if(h!=='settings'&&!m)return;setOpen=true;render();if(!m)return;
+ openSnd();await loadSnd();if(SND)recOpen(m[1]==='all'?'':m[1])}
+function renderSndSet(){const n=S.sounds||0;document.querySelectorAll('#annc button').forEach(b=>{b.classList.toggle('on',b.dataset.v===S.announcer);b.disabled=b.dataset.v==='mine'&&!n});
+ document.querySelectorAll('#eachd button').forEach(b=>b.classList.toggle('on',b.dataset.v===S.each_dart));
+ $('sndnote').textContent=n?`${n} sound${n===1?'':'s'} loaded. Computer voice fills in anything missing.`:'No sounds of your own yet. The computer voice does the calls.'}
 function closeSettings(){setOpen=false;render();scrollTo(0,0)}
 function needGo(){if(S.no_cameras&&S.can_setup)act({type:'setup_open'});else if(S.can_calibrate)openCal();else openSettings()}
 function render(){
@@ -921,7 +1148,7 @@ function render(){
  const notReady=S.ready===false;$('needset').classList.toggle('hidden',!notReady);$('menugame').classList.toggle('hidden',notReady);
  $('needmsg').textContent=S.no_cameras?'No cameras are set up yet.':'Not calibrated yet: '+(S.uncalibrated||[]).join(', ')+'. Games unlock once every camera is calibrated.';
  $('needbtn').textContent=S.no_cameras&&S.can_setup?'Set up cameras':'Calibrate cameras';
- $('ver').textContent=S.version||'';$('updnote').textContent=S.update_note||'';renderHealth();$('rebootb').classList.toggle('hidden',!S.can_reboot);
+ $('ver').textContent=S.version||'';$('updnote').textContent=S.update_note||'';renderHealth();renderSndSet();$('rebootb').classList.toggle('hidden',!S.can_reboot);
  $('setopen').classList.toggle('hidden',!S.can_setup);$('camwarn').classList.toggle('hidden',!(S.can_setup&&S.no_cameras));$('setnote').textContent=S.setup_note||'';
  const unc=S.uncalibrated||[];['calopen','cmpopen'].forEach(i=>$(i).classList.toggle('hidden',!S.can_calibrate));
  $('calwarn').classList.toggle('hidden',!unc.length);
@@ -937,6 +1164,7 @@ function render(){
  $('pcards').classList.toggle('many',G.players.length>3);
  $('pcards').style.setProperty('--pc',Math.max(1,Math.min(G.players.length,innerWidth>=900?3:2)));
  $('pcards').innerHTML=G.players.map(p=>`<div class="pcard ${p.active?'on':''}"><div class="pname">${esc(p.name)}</div><div class="pbig">${p.big}</div><div class="psmall">${p.small}</div>
+  <div class="pdarts">${p.darts} dart${p.darts===1?'':'s'}</div>
   ${G.legs_to_win>1?'<div class="dots">'+Array.from({length:G.legs_to_win},(_,k)=>`<span class="${k<p.legs?'w':''}"></span>`).join('')+'</div>':''}
   <div class="pturn">${p.active?`Turn <b>${G.total}</b>`:''}</div></div>`).join('');
  const cols=['var(--m0)','var(--m1)','var(--m2)'];
@@ -1156,5 +1384,5 @@ function setDraw(i){const c=SET.cams[i],cv=$('scv'+i);if(!cv)return;const g=cv.g
 function setUse(i,on){SET.cams[i].use=on;setDraw(i);$('setsave').disabled=!SET.cams.some(c=>c.use)}
 function setRot(i){const c=SET.cams[i];c.rotate=(c.rotate+90)%360;setDraw(i)}
 function setSave(){act({type:'setup_save',cams:SET.cams.map(c=>({index:c.index,use:!!c.use,rotate:c.rotate}))})}
-updV();setInterval(poll,250);poll();
+updV();setInterval(poll,250);poll().then(fromLink);
 </script></body></html>"""

@@ -5,6 +5,7 @@ import sys
 import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+from dartvision.board import shown  # noqa: E402
 from dartvision.games import (MODES, AroundTheClock, CountUp, Cricket, X01,  # noqa: E402
                               checkout_hint, parse)
 
@@ -154,6 +155,26 @@ def test_x01_hint_follows_the_darts_thrown():
     assert g.hint() == "T16 leaves 32"           # a miss (S16) still leaves 64, T16 D8
 
 
+def test_the_bullseye_is_shown_as_bull():
+    g = X01(["A"], 501)
+    g.state["A"]["left"] = 170
+    g._snap = dict(g.state["A"])
+    assert g.hint() == "T20 T20 BULL"
+    throw(g, "T20", "T20")
+    assert g.hint() == "BULL"
+    assert throw(g, "DB") == "win" and g.turn[-1] == ("DB", 50)    # still DB inside and in saved games
+    assert shown("DB") == "BULL" and shown("SB") == "OB" and shown("D20") == "D20"
+
+
+def test_the_outer_bull_is_shown_as_ob():
+    g = X01(["A"], 501)
+    g.state["A"]["left"] = 125
+    g._snap = dict(g.state["A"])
+    assert g.hint() == "OB T20 D20"
+    throw(g, "SB")
+    assert g.turn[-1] == ("SB", 25) and g.hint() == "T20 D20"
+
+
 def test_x01_hint_straight_out_and_double_in():
     g = X01(["A"], 301, double_out=False)
     g.state["A"]["left"] = 60
@@ -272,3 +293,26 @@ def test_every_mode_starts_and_plays_a_turn(name, make):
         big, small = g.card(p)
         assert isinstance(big, str) and isinstance(small, str)
     assert isinstance(g.hint(), str)
+
+
+def test_darts_this_leg_counts_every_dart_and_restarts():
+    g = X01(["A", "B"], 40, legs_to_win=2)
+    assert g.darts_this_leg("A") == g.darts_this_leg("B") == 0
+    throw(g, "MISS", "T20")                      # a miss, then a bust
+    assert g.bust and g.darts_this_leg("A") == 2
+    g.next_player()
+    throw(g, "S1", "S1")
+    g.undo()
+    assert g.darts_this_leg("A") == 2 and g.darts_this_leg("B") == 1
+    g.next_player()
+    assert throw(g, "D20") == "win" and g.darts_this_leg("A") == 3    # still shown while the leg is won
+    g.next_leg()
+    assert g.darts_this_leg("A") == g.darts_this_leg("B") == 0
+
+
+def test_darts_this_leg_when_count_up_runs_out_of_rounds():
+    g = CountUp(["A", "B"])
+    while not g.leg_winner:
+        throw(g, "S1", "S1", "S1")
+        g.next_player()
+    assert g.darts_this_leg("A") == g.darts_this_leg("B") == 24

@@ -10,6 +10,7 @@ import time
 
 import numpy as np
 
+from .board import shown as as_shown
 from .config import load_calibration
 from .detect import ThrowTracker
 from .recorder import iter_throws
@@ -202,7 +203,8 @@ class ScoringTest:
                 "right": sum(is_right(r["now"], r["true"]) for r in rows),
                 "fixed": len(fixed), "broken": len(broken),
                 "since": older[-1]["version"].split(" ")[0] if older else "the game",
-                "over": over, "same": len(same), "darts": [r for r in rows if r["is"] != "right"]}
+                "over": over, "same": len(same), "darts": [{**r, **{k: as_shown(r[k] or "") for k in ("true", "now", "was", "then")}}
+                          for r in rows if r["is"] != "right"]}
 
     def state(self):
         """What the page shows."""

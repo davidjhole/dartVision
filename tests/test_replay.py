@@ -200,6 +200,14 @@ def test_scoring_test_compares_versions_on_the_same_darts(tmp_path, monkeypatch)
         [("In the game", 33.3), ("v0.1.57", 66.7), ("v0.1.58", 66.7)]
 
 
+def test_scoring_test_shows_the_bull_like_the_rest_of_the_page(tmp_path, monkeypatch):
+    t = replay.ScoringTest(_saved(tmp_path, [(1, "DB", "SB")]), DET, "v1")
+    _reads(monkeypatch, {1: "SB"})
+    t.start(); _finish(t)
+    (d,) = t.state()["result"]["darts"]
+    assert (d["true"], d["now"], d["was"], d["then"], d["is"]) == ("BULL", "OB", "OB", "OB", "wrong")
+
+
 def test_scoring_test_can_be_stopped_and_says_what_went_wrong(tmp_path, monkeypatch):
     folder = _saved(tmp_path, [(1, "T20", "T20"), (2, "S20", "S1")])
     t = replay.ScoringTest(folder, DET, "v1")

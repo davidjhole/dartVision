@@ -8,6 +8,7 @@ Every mode has the same shape:
 """
 import copy
 
+from .board import shown
 from .checkout import checkout, suggest
 
 def parse(label):
@@ -71,6 +72,10 @@ class Game:
     @property
     def player(self):
         return self.players[self.cur]
+
+    def darts_this_leg(self, p):
+        """Darts p has thrown in this leg, the current turn's included (misses and busts count)."""
+        return self.leg_darts[p] + (len(self.turn) if p == self.player else 0)
 
     def _start_leg(self):
         self.state = {p: self.initial(p) for p in self.players}
@@ -264,7 +269,7 @@ class X01(Game):
         st = self.state[self.player]
         if not st["in"]:
             return ""
-        return suggest(st["left"], 3 - len(self.turn), self.double_out)
+        return shown(suggest(st["left"], 3 - len(self.turn), self.double_out))
 
     @property
     def mode_title(self):
@@ -368,7 +373,7 @@ class CountUp(Game):
         return max(self.players, key=lambda p: self.state[p]["score"])
 
     def card(self, p):
-        darts = self.leg_darts[p] + (len(self.turn) if p == self.player else 0)
+        darts = self.darts_this_leg(p)
         avg = 3 * self.state[p]["score"] / darts if darts else 0.0
         return str(self.state[p]["score"]), f"avg {avg:.1f}"
 

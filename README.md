@@ -130,7 +130,7 @@ right. It's saved as each turn ends, so a game that's stopped early is kept as w
 `recordings/games/` if you ever clear out `recordings/` by hand.
 
 Wrong dart? **Click it** (or press **1**, **2**, **3**, or **C** for the last one) and type what it was
-(`T20`, `D16`, `5`, `SB`, `DB`, `MISS`). Other keys: **U** undo last dart, **M** add a miss (bounce-out),
+(`T20`, `D16`, `5`, `OB`, `BULL`, `MISS`). Other keys: **U** undo last dart, **M** add a miss (bounce-out),
 **R** darts are out (if it didn't notice), **N** next player, **V** show the cameras, **Q** back to the menu.
 
 ### Phone / iPad / TV scoreboard (and running a Pi with no screen)
@@ -154,8 +154,19 @@ Each dart is called as it lands too ("Treble twenty", "Double sixteen", "Five", 
 then the turn's score after the third. A dart that busts or wins isn't called on its own: "Bust" or
 "Game shot" says it. `voice: each_dart:` in `config.yaml` chooses `segment` (that), `points`
 ("Sixty") or `off` (turn scores only). Every call also has a fixed sound name (`dart_T20`,
-`score_140`, `bust`, `require_40`, `game_shot_leg` ... see `sound_name` in `dartvision/caller.py`),
-ready for recorded announcer clips to be played in place of the computer voice later.
+`score_140`, `bust`, `require_40`, `game_shot_leg` ... see `sound_name` in `dartvision/caller.py`).
+
+**Your own announcer sounds**: in **Settings > Announcer sounds** tap **Add sounds** and pick your WAV files, as
+many as you like in one go. Name them by what they say: `0.wav` to `180.wav`, `gameon.wav`, `gameshot.wav`
+(`1st.wav`, `2nd.wav` ... for a particular leg, `gameshotmatch.wav` for the match), `bust.wav`, `yourequire.wav`
+(followed by the number), and `miss`, `double`, `treble`, `bullseye`, `outerbull` for "Treble twenty" style dart
+calls. The screen shows what's there and what's missing; the computer voice says any call without a clip. They
+play on the phone / TV page with its voice on, or else on the computer itself (on a Pi with `aplay`, already on
+Raspberry Pi OS). **Record** next to a missing call
+records it there and then. Browsers only give the microphone to a secure page, so it opens the same page at
+`https://<the same address>:8443`; the certificate is made on your own computer, so the browser warns that the
+connection isn't private and you carry on past it. They're kept in the `sounds/` folder on the computer and never uploaded to GitHub.
+**Settings > Sound** also switches between your sounds and the computer voice, and how each dart is called.
 
 A **180** flashes the screen and the web page. It can flash the light too, set in `lights:` in
 `config.yaml`:
