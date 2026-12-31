@@ -186,7 +186,7 @@ def draw_play(W, H, game, frames, names, overlays, status, marks, show_cams=Fals
         bx0, bx1 = pad, left_w - pad
         by0, by1 = y + int(26 * u), y + int(156 * u)
         setup = not game.bust and " leaves " in hint
-        col = BAD if game.bust else ACCENT if setup else GOOD
+        col = BAD if game.bust else ACCENT if setup or game.hint_waiting else GOOD
         box(out, (bx0, by0), (bx1, by1), tuple(int(c * 0.18) + int(b * 0.82) for c, b in zip(col, BG)), int(16 * u))
         cv2.rectangle(out, (bx0 + int(8 * u), by0), (bx1 - int(8 * u), by0 + int(3 * u)), col, -1)
         cx = (bx0 + bx1) // 2

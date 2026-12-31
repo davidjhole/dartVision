@@ -6,6 +6,7 @@ Newest first. The update checker shows the section for the version you're updati
 - **New game: English cricket**, for two players. One bats (everything over 20 in a turn is runs), the other bowls
   at the bull (outer bull 1 wicket, bullseye 2). A batter who hits the bull loses the wickets instead. Swap after
   10 wickets, and the most runs wins. The Cricket that was there before is unchanged.
+  The box under the batter's darts adds up the turn ("65 = 20 + 45 runs"): yellow up to 20, green once it's runs.
   The caller only says the bowler's bulls ("Outer bull", "Bullseye"), not their other darts or misses.
 - **The screen stays on during a game** on a phone or iPad, also when dartvision is opened from the home screen.
   Tap the page once after opening it (browsers need that). It can switch off again in the menu, or after 30 minutes with no darts or taps.

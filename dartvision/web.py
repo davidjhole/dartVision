@@ -1221,7 +1221,7 @@ function render(){
  $('darts').innerHTML=[0,1,2].map(i=>{const d=G.turn[i];return `<div class="dart ${d?'has':''}" style="${d?'border-top-color:'+cols[i]:''}" onclick="${i<=G.turn.length?'openKp('+i+')':''}">
   <div class="l">${d?d[0]:'-'}</div><div class="p">${d?d[1]:''}</div></div>`}).join('');
  const hm=(G.hint||'').match(/^(.*) leaves (\d+)$/);
- $('hint').innerHTML=G.bust?'<span class="bust">BUST - pull the darts</span>':(!G.hint?'':hm?`<span class="hint setup"><span class="k">Set up for next turn</span>${hm[1]} <span class="lv">leaves ${hm[2]}</span></span>`:`<span class="hint"><span class="k">${G.hint_label}</span>${G.hint}</span>`);
+ $('hint').innerHTML=G.bust?'<span class="bust">BUST - pull the darts</span>':(!G.hint?'':hm?`<span class="hint setup"><span class="k">Set up for next turn</span>${hm[1]} <span class="lv">leaves ${hm[2]}</span></span>`:`<span class="hint${G.hint_waiting?' setup':''}"><span class="k">${G.hint_label}</span>${G.hint}</span>`);
  $('wkts').innerHTML=G.wickets==null?'':`<div>Wickets<span>${Array.from({length:10},(_,k)=>`<i class="${k<G.wickets?'out':''}"></i>`).join('')}</span>${G.wickets} of 10</div>`;
  $('status').textContent=S.status||'';
  $('table').innerHTML=G.table?'<table class="cr">'+'<tr><td></td>'+G.players.map(p=>`<td style="font-size:15px;color:${p.active?'var(--accent)':'var(--muted)'}">${esc(p.name)}</td>`).join('')+'</tr>'+

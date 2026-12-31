@@ -67,6 +67,7 @@ class Game:
         return ""
 
     hint_label = "Checkout"          # the small heading over hint()
+    hint_waiting = False             # show hint() in yellow instead of green
 
     def table(self):
         return None
@@ -473,7 +474,18 @@ class EnglishCricket(Game):
     def hint_label(self):
         if self.turn_over:
             return "Draw" if self.drawn else "All out"
-        return "Batting" if self.player == self.batter else "Bowling"
+        if self.player == self.bowler:
+            return "Bowling"
+        return "Total" if self.turn else "Batting"
+
+    @property
+    def hint_waiting(self):
+        """Yellow until this turn's darts are worth runs."""
+        return self.player == self.batter and not self.turn_over and self._pts() <= self.FREE
+
+    def _pts(self):
+        """Points the batter has thrown this turn (their bulls score nothing)."""
+        return self.state[self.player]["pts"] if self.turn else 0
 
     def hint(self):
         if self.leg_winner:
@@ -482,12 +494,12 @@ class EnglishCricket(Game):
             return "level, nobody gets the leg"
         if self.turn_over:
             return f"swap over, {self.state[self.batter]['runs'] + 1} to win"
-        if len(self.turn) >= 3:
-            return ""
         if self.player == self.bowler:
-            return "OB = 1 wicket, BULL = 2"
-        pts = self.state[self.player]["pts"] if self.turn else 0
-        return "every point now is a run" if pts >= self.FREE else f"{self.FREE - pts} more, then it's runs"
+            return "OB = 1 wicket, BULL = 2" if len(self.turn) < 3 else ""
+        if not self.turn:
+            return f"{self.FREE} more, then it's runs"
+        free = min(self._pts(), self.FREE)
+        return f"{self._pts()} = {free} + {_n(self._pts() - free, 'run')}"
 
 
 # --------------------------------------------------------------- around the clock
