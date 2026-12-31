@@ -80,6 +80,10 @@ class Game:
         """What card()'s big number counts, when it needs saying ("runs"), or ""."""
         return ""
 
+    def chase(self, p):
+        """The second innings line on p's card, shown large: (word, number, word), or None."""
+        return None
+
     def turn_text(self):
         """What this turn is worth so far."""
         return str(sum(p for _, p in self.turn))
@@ -462,6 +466,14 @@ class EnglishCricket(Game):
                 small = f"needs {self._needs()} more to win"
             return str(self.state[p]["runs"]), small
         return str(self.wickets()), "bats next" if self.innings == 1 else f"made {_n(self.state[p]['runs'], 'run')}"
+
+    def chase(self, p):
+        if self.innings == 1:
+            return None
+        if p == self.bowler:
+            n = self.state[p]["runs"]
+            return "made", n, "run" if n == 1 else "runs"
+        return None if self.leg_winner or self.drawn else ("needs", self._needs(), "more")
 
     def turn_text(self):
         now, was = self.state[self.player], self._snap

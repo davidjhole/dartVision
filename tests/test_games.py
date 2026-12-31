@@ -447,6 +447,17 @@ def test_english_level_scores_are_a_draw_and_another_leg_starts():
     assert (g.innings, g.player, g.batter, g.wickets()) == (1, "B", "B", 0)     # B bats first this time
 
 
+def test_english_chase_line_only_in_the_second_innings():
+    g = EnglishCricket(["A", "B"])
+    assert g.chase("A") is None and g.chase("B") is None
+    g = second_innings("T20")
+    assert g.chase("A") == ("made", 40, "runs") and g.chase("B") == ("needs", 41, "more")
+    throw(g, "T20")
+    assert g.chase("B") == ("needs", 1, "more")
+    throw(g, "S1")                              # passed it: nothing left to chase
+    assert g.leg_winner == "B" and g.chase("B") is None
+
+
 def test_english_saved_turns():
     g = second_innings("T20", "S5")
     rows = g.record()["leg_list"][0]["turns"]
