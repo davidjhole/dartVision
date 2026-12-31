@@ -627,10 +627,10 @@ def cmd_play(args):
         return {"screen": "play", "status": status, **common, "game": {
             "title": getattr(game, "mode_title", game.name) +
                      (f"   first to {game.legs_to_win} legs" if game.legs_to_win > 1 else ""),
-            "players": [{"name": p, "darts": game.darts_this_leg(p), "big": game.card(p)[0], "small": game.card(p)[1], "legs": game.legs[p],
+            "players": [{"name": p, "darts": game.darts_this_leg(p), "big": game.card(p)[0], "small": game.card(p)[1], "role": game.role(p), "unit": game.unit(p), "legs": game.legs[p],
                          "active": i == game.cur} for i, p in enumerate(game.players)],
-            "player": game.player, "turn": [(shown(lab), pts) for lab, pts in game.turn], "total": sum(x for _, x in game.turn),
-            "hint": game.hint(), "bust": game.bust, "leg_winner": game.leg_winner,
+            "player": game.player, "turn": [(shown(lab), pts) for lab, pts in game.turn], "total": sum(x for _, x in game.turn), "turn_text": game.turn_text(),
+            "hint": game.hint(), "hint_label": game.hint_label, "wickets": game.wickets(), "bust": game.bust, "leg_winner": game.leg_winner,
             "match_winner": game.match_winner, "legs_to_win": game.legs_to_win,
             "table": game.table(), "marks": mk}}
 
@@ -749,7 +749,7 @@ def cmd_play(args):
         bar_h = ui.info_bar_height(H_win)
         H = H_win - bar_h
         if screen == "menu":
-            out, hits = ui.draw_menu(W, H, MODES, sel_row, menu.mode_i, menu.opts(), players, typing)
+            out, hits = ui.draw_menu(W, H, MODES, sel_row, menu.mode_i, menu.opts(), players, typing, menu.problem())
         else:
             ovs = []
             for c in cams:
@@ -829,7 +829,7 @@ def cmd_play(args):
             elif k == "enter":
                 if typing.strip():
                     menu.add_player(typing); typing = ""
-                elif players:
+                elif not menu.problem():
                     start_game()
             elif k == "back":
                 if typing:

@@ -130,7 +130,7 @@ def draw_play(W, H, game, frames, names, overlays, status, marks, show_cams=Fals
     gap = int(12 * u)
     cw = (left_w - 2 * pad - (cols - 1) * gap) // cols
     card_h = int((200 if rows == 1 else 150 if rows == 2 else 110) * u)
-    total = sum(p for _, p in game.turn)
+    total = game.turn_text()
     for i, pl in enumerate(game.players):
         active = i == game.cur
         x0, y0 = pad + (i % cols) * (cw + gap), y + (i // cols) * (card_h + gap)
@@ -139,17 +139,20 @@ def draw_play(W, H, game, frames, names, overlays, status, marks, show_cams=Fals
         if active:
             box(out, (x0, y0), (x0 + cw, y0 + int(6 * u)), ACTIVE, int(3 * u))
         big, small_txt = game.card(pl)
+        if game.role(pl):
+            small_txt = f"{game.role(pl).lower()} - {small_txt}"
         name_sz = fit_size(pl, BOLD, 2, cw - int(20 * u), min(0.95 * u, card_h / 190))
         text(out, pl, (cx, y0 + int(card_h * 0.2)), name_sz, WHITE if active else GREY, 2, BOLD, "c")
         ssz = fit_size(big, BOLD, 4, cw - int(24 * u), card_h / 75.0)
         text(out, big, (cx, y0 + int(card_h * 0.56)), ssz, (ACCENT if active else WHITE), max(2, int(4 * u)), BOLD,
              "c")
-        text(out, small_txt, (cx, y0 + int(card_h * 0.72)), min(0.55 * u, card_h / 300), GREY, 1, FONT, "c")
+        text(out, small_txt, (cx, y0 + int(card_h * 0.72)), fit_size(small_txt, FONT, 1, cw - int(16 * u), min(0.55 * u, card_h / 300)),
+             GREY, 1, FONT, "c")
         if active:
-            tw = cv2.getTextSize("Turn  ", FONT, 0.6 * u, 1)[0][0] + cv2.getTextSize(str(total), BOLD, 0.9 * u, 2)[0][0]
+            tw = cv2.getTextSize("Turn  ", FONT, 0.6 * u, 1)[0][0] + cv2.getTextSize(total, BOLD, 0.9 * u, 2)[0][0]
             tx = cx - tw // 2
             tx += text(out, "Turn  ", (tx, y0 + int(card_h * 0.9)), 0.6 * u, GREY, 1)
-            text(out, str(total), (tx, y0 + int(card_h * 0.9)), 0.9 * u, WHITE, 2, BOLD)
+            text(out, total, (tx, y0 + int(card_h * 0.9)), 0.9 * u, WHITE, 2, BOLD)
         if game.legs_to_win > 1:
             for k in range(game.legs_to_win):           # leg dots
                 dx = x0 + int(16 * u) + k * int(16 * u)
@@ -194,7 +197,7 @@ def draw_play(W, H, game, frames, names, overlays, status, marks, show_cams=Fals
             big, small = hint.split(" leaves ")
             small = f"leaves {small}"
         else:
-            label, big, small = "CHECKOUT", hint, ""
+            label, big, small = game.hint_label.upper(), hint, ""
         if label:
             text(out, label, (cx, by0 + int(40 * u)), 0.6 * u, GREY, 1, FONT, "c")
         bsz = fit_size(big, BOLD, 3, int((bx1 - bx0) * (0.6 if small else 0.9)), 2.0 * u)
@@ -311,7 +314,7 @@ def draw_flash(out, t, title="180"):
          max(6, int(14 * u)), BOLD, "c")
 
 
-def draw_menu(W, H, modes, sel_row, mode_i, opts, players, typing):
+def draw_menu(W, H, modes, sel_row, mode_i, opts, players, typing, problem=""):
     """Start screen: pick a game, options and players with the keyboard."""
     out = np.full((H, W, 3), BG, np.uint8)
     hits = {}
@@ -374,9 +377,10 @@ def draw_menu(W, H, modes, sel_row, mode_i, opts, players, typing):
         y += rh
     # start button
     y = max(y + int(20 * u), H - pad - int(110 * u))
-    ok = bool(players)
+    problem = problem or ("" if players else "add a player to start")
+    ok = not problem
     box(out, (x, y), (W - pad, y + int(70 * u)), GOOD if ok else PANEL, int(14 * u))
-    text(out, "Start  (Enter)" if ok else "add a player to start", ((x + W - pad) // 2, y + int(47 * u)),
+    text(out, problem or "Start  (Enter)", ((x + W - pad) // 2, y + int(47 * u)),
          1.0 * u, (20, 20, 20) if ok else DIM, 2, BOLD, "c")
     hits["start"] = (x, y, W - pad, y + int(70 * u))
     return out, hits

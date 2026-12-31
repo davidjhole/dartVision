@@ -117,8 +117,14 @@ Redo this whenever a camera or the board moves.
 ```
 python -m dartvision play
 ```
-A menu opens: pick the game (**501 / 301 / 701, Cricket, Around the clock, Count up**), the number of
+A menu opens: pick the game (**501 / 301 / 701, Cricket, English cricket, Around the clock, Count up**), the number of
 legs, double in / out, and type the players' names (Enter adds one). Enter starts.
+
+**English cricket** is for two players: one bats, the other bowls, three darts each in turn. The first name
+in the list bats first. The batter's runs are everything over 20 in a turn (60 = 40 runs). For the bowler the outer
+bull takes 1 wicket and the bullseye 2. A batter who hits the bull scores nothing for that dart and loses 1 or 2
+wickets themselves. After 10 wickets they swap, and the second batter wins by passing the first score. Level
+scores are a draw: nobody gets the leg and another starts.
 
 Throw – each dart is scored automatically and shown on the board picture. Pulling the darts out moves
 to the next player. When someone wins a leg it stops and shows the result; pull the darts out (or press

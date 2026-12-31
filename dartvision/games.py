@@ -42,7 +42,8 @@ class Game:
         raise NotImplementedError
 
     def apply(self, st, label, pts, i):
-        """Apply one dart to the player's state st (mutate). Return None, 'bust' or 'win'."""
+        """Apply one dart to the player's state st (mutate). Return None, 'bust', 'win',
+        'lose' (the other player wins) or 'over' (the turn stops here)."""
         raise NotImplementedError
 
     def tally(self, st):
@@ -65,8 +66,31 @@ class Game:
     def hint(self):
         return ""
 
+    hint_label = "Checkout"          # the small heading over hint()
+
     def table(self):
         return None
+
+    def role(self, p):
+        """What the player is doing this innings ("BATTING"), or ""."""
+        return ""
+
+    def unit(self, p):
+        """What card()'s big number counts, when it needs saying ("runs"), or ""."""
+        return ""
+
+    def turn_text(self):
+        """What this turn is worth so far."""
+        return str(sum(p for _, p in self.turn))
+
+    def wickets(self):
+        """Wickets down out of 10, or None in games without them."""
+        return None
+
+    @property
+    def turn_over(self):
+        """No more darts count this turn, even if fewer than 3 were thrown (besides a bust or a win)."""
+        return False
 
     # ---------------------------------------------------------------- shared
     @property
@@ -103,6 +127,11 @@ class Game:
             if r == "win":
                 self.leg_winner = self.player
                 break
+            if r == "lose":
+                self.leg_winner = next(p for p in self.players if p != self.player)
+                break
+            if r == "over":
+                break
         self.state[self.player] = st
         self._count_leg()
 
@@ -119,7 +148,7 @@ class Game:
 
     def add_dart(self, label, pts):
         """Returns 'ok', 'bust', 'win' or 'turn_full'."""
-        if self.leg_winner or self.bust or len(self.turn) >= 3:
+        if self.leg_winner or self.bust or self.turn_over or len(self.turn) >= 3:
             return "turn_full"
         self.turn.append((label, pts))
         self._update()
@@ -205,7 +234,8 @@ class Game:
         stand now, so corrections and undone darts are right. Each leg's turns, in order:
             {"player": "Dave", "darts": ["T20", "S5", "MISS"], "bust": False, "scored": 65}
         scored is what the turn was worth in this mode: points off in x01 (0 for a bust, and for
-        darts before a double in), points in cricket and count up, numbers hit in around the clock."""
+        darts before a double in), points in cricket and count up, numbers hit in around the clock,
+        runs (batting) or wickets (bowling) in English cricket."""
         live = self._leg_row()
         return {"mode": self.name, "options": self.options(), "players": self.players,
                 "legs_to_win": self.legs_to_win, "legs": self.legs, "winner": self.match_winner,
@@ -316,6 +346,150 @@ class Cricket(Game):
         return rows
 
 
+# --------------------------------------------------------------- English cricket
+def _n(n, what):
+    return f"{n} {what}" + ("" if n == 1 else "s")
+
+
+class EnglishCricket(Game):
+    """One bats, the other bowls, a turn each; after 10 wickets they swap. Most runs wins.
+    Batting: everything over FREE in a turn is runs. Bowling: outer bull 1 wicket, bullseye 2.
+    A batter's own bull scores nothing and costs them those wickets. The second batter wins as soon
+    as they pass the first score; level scores are a draw, and nobody gets the leg."""
+    name = "english cricket"
+    FREE, ALL_OUT = 20, 10
+    PLAYERS = 2
+
+    def __init__(self, players, legs_to_win=1):
+        if len(set(players)) != 2 or len(players) != 2:
+            raise ValueError("English cricket needs two players")
+        super().__init__(players, legs_to_win)
+
+    def options(self):
+        return {"runs_over": self.FREE, "wickets": self.ALL_OUT}
+
+    def _start_leg(self):
+        self.innings = 1
+        super()._start_leg()
+
+    def initial(self, p):
+        # took: wickets taken bowling. own_out: wickets lost to their own bulls while batting.
+        # before / pts: runs before this turn, and points thrown in it
+        return {"runs": 0, "took": 0, "own_out": 0, "before": 0, "pts": 0}
+
+    def tally(self, st):
+        return st["runs"] + st["took"]
+
+    @property
+    def batter(self):
+        return self.players[(self.leg_starter + self.innings - 1) % 2]
+
+    @property
+    def bowler(self):
+        return self._other(self.batter)
+
+    def _other(self, p):
+        return self.players[1 - self.players.index(p)]
+
+    def wickets(self):
+        return min(self.ALL_OUT, self.state[self.batter]["own_out"] + self.state[self.bowler]["took"])
+
+    @property
+    def turn_over(self):
+        return self.wickets() >= self.ALL_OUT
+
+    @property
+    def drawn(self):
+        return self.innings == 2 and self.turn_over and not self.leg_winner
+
+    def _needs(self):
+        """Runs the second batter still needs to win."""
+        return self.state[self.bowler]["runs"] + 1 - self.state[self.batter]["runs"]
+
+    def apply(self, st, label, pts, i):
+        num, mult = parse(label)
+        batting = self.player == self.batter
+        other = self.state[self._other(self.player)]
+        if i == 0:
+            st["before"], st["pts"] = st["runs"], 0
+        if num == 25:
+            down = st["own_out"] + other["took"] if batting else st["took"] + other["own_out"]
+            st["own_out" if batting else "took"] += min(mult, self.ALL_OUT - down)
+            if down + mult < self.ALL_OUT:
+                return None
+            if self.innings == 1:
+                return "over"
+            bat, bowl = (st, other) if batting else (other, st)
+            if bat["runs"] == bowl["runs"]:
+                return "over"                   # a draw
+            return "lose" if batting else "win"  # passing the score would have won it already
+        if batting:
+            st["pts"] += pts
+            st["runs"] = st["before"] + max(0, st["pts"] - self.FREE)
+            if self.innings == 2 and st["runs"] > other["runs"]:
+                return "win"
+        return None
+
+    def next_player(self):
+        if self.drawn:
+            self.next_leg()                     # nobody gets the leg: play another
+            return False
+        swap = self.innings == 1 and self.turn_over
+        ended = super().next_player()
+        if swap:
+            self.innings = 2
+            self.cur = self.players.index(self.batter)      # the new batter throws first
+            self._snap = copy.deepcopy(self.state[self.player])
+        return ended
+
+    @property
+    def mode_title(self):
+        return f"English cricket - {'1st' if self.innings == 1 else '2nd'} innings"
+
+    def role(self, p):
+        return "BATTING" if p == self.batter else "BOWLING"
+
+    def unit(self, p):
+        n = int(self.card(p)[0])
+        return ("run" if p == self.batter else "wicket") + ("" if n == 1 else "s")
+
+    def card(self, p):
+        if p == self.batter:
+            if self.innings == 1 or self.leg_winner or self.drawn:
+                small = _n(self.wickets(), "wicket") + " lost"
+            else:
+                small = f"needs {self._needs()} more to win"
+            return str(self.state[p]["runs"]), small
+        return str(self.wickets()), "bats next" if self.innings == 1 else f"made {_n(self.state[p]['runs'], 'run')}"
+
+    def turn_text(self):
+        now, was = self.state[self.player], self._snap
+        if self.player == self.bowler:
+            return _n(now["took"] - was["took"], "wicket")
+        out = now["own_out"] - was["own_out"]
+        return _n(now["runs"] - was["runs"], "run") + (f", {out} out" if out else "")
+
+    @property
+    def hint_label(self):
+        if self.turn_over:
+            return "Draw" if self.drawn else "All out"
+        return "Batting" if self.player == self.batter else "Bowling"
+
+    def hint(self):
+        if self.leg_winner:
+            return ""
+        if self.drawn:
+            return "level, nobody gets the leg"
+        if self.turn_over:
+            return f"swap over, {self.state[self.batter]['runs'] + 1} to win"
+        if len(self.turn) >= 3:
+            return ""
+        if self.player == self.bowler:
+            return "OB = 1 wicket, BULL = 2"
+        pts = self.state[self.player]["pts"] if self.turn else 0
+        return "every point now is a run" if pts >= self.FREE else f"{self.FREE - pts} more, then it's runs"
+
+
 # --------------------------------------------------------------- around the clock
 class AroundTheClock(Game):
     name = "around the clock"
@@ -383,6 +557,7 @@ MODES = [
     ("301", lambda pl, o: X01(pl, 301, o["double_out"], o["double_in"], o["legs"])),
     ("701", lambda pl, o: X01(pl, 701, o["double_out"], o["double_in"], o["legs"])),
     ("Cricket", lambda pl, o: Cricket(pl, o["legs"])),
+    ("English cricket", lambda pl, o: EnglishCricket(pl, o["legs"])),
     ("Around the clock", lambda pl, o: AroundTheClock(pl, o["legs"])),
     ("Count up (8 rounds)", lambda pl, o: CountUp(pl, o["legs"])),
 ]

@@ -115,3 +115,17 @@ def test_web_state():
     assert s["players"] == ["Dave"] and s["mode"] == 0 and s["modes"][0] == "501"
     assert s["opts"][0] == ["Legs", "single leg"]
     assert s["players"] is not m.players
+
+
+def test_english_cricket_only_starts_with_two_different_players():
+    m = Menu(["A"], start="English cricket")
+    assert m.mode_name == "English cricket"
+    assert m.problem() and m.act({"type": "start"}) is None
+    m.add_player("A")
+    assert m.problem() and m.act({"type": "start"}) is None
+    m.remove_player(1), m.add_player("B")
+    assert m.web_state()["problem"] == "" and m.act({"type": "start"}) == "start"
+    m.add_player("C")
+    assert m.problem()
+    m.set_mode(0)
+    assert not m.problem()

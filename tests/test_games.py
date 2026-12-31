@@ -6,7 +6,7 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from dartvision.board import shown  # noqa: E402
-from dartvision.games import (MODES, AroundTheClock, CountUp, Cricket, X01,  # noqa: E402
+from dartvision.games import (MODES, AroundTheClock, CountUp, Cricket, EnglishCricket, X01,  # noqa: E402
                               checkout_hint, parse)
 
 
@@ -316,3 +316,124 @@ def test_darts_this_leg_when_count_up_runs_out_of_rounds():
         throw(g, "S1", "S1", "S1")
         g.next_player()
     assert g.darts_this_leg("A") == g.darts_this_leg("B") == 24
+
+
+# ----------------------------------------------------------- English cricket
+def bowl_out(g):
+    """The bowler takes all 10 wickets while the batter misses."""
+    while not g.turn_over:
+        if g.player == g.batter:
+            turn(g, "MISS")
+        else:
+            throw(g, "DB", "DB", "DB")
+            if not g.turn_over:
+                g.next_player()
+
+
+def second_innings(*first):
+    g = EnglishCricket(["A", "B"])
+    turn(g, *first)
+    bowl_out(g)
+    g.next_player()
+    return g
+
+
+@pytest.mark.parametrize("darts,runs", [
+    (("T20",), 40), (("S20",), 0), (("S20", "S1"), 1), (("S5", "S5", "S5"), 0), (("T20", "T20", "T20"), 160)])
+def test_english_runs_are_everything_over_20(darts, runs):
+    g = EnglishCricket(["A", "B"])
+    throw(g, *darts)
+    assert g.state["A"]["runs"] == runs
+
+
+def test_english_the_20_comes_off_every_turn():
+    g = EnglishCricket(["A", "B"])
+    turn(g, "T20"), turn(g, "T20"), turn(g, "T20")
+    assert g.state["A"]["runs"] == 80 and g.state["B"]["runs"] == 0
+
+
+def test_english_bowling():
+    g = EnglishCricket(["A", "B"])
+    turn(g, "MISS")
+    throw(g, "SB", "DB", "T20")
+    assert g.wickets() == 3 and g.card("B")[0] == "3" and g.turn_text() == "3 wickets"
+    g.undo(), g.undo()
+    assert g.wickets() == 1 and g.turn_text() == "1 wicket"
+
+
+def test_english_batters_bull_costs_wickets_and_scores_nothing():
+    g = EnglishCricket(["A", "B"])
+    throw(g, "T20", "DB", "SB")
+    assert g.wickets() == 3 and g.state["A"]["runs"] == 40 and g.turn_text() == "40 runs, 3 out"
+    g.set_dart(1, "S5", 5)
+    assert g.wickets() == 1 and g.state["A"]["runs"] == 45
+
+
+def test_english_swaps_after_10_wickets_and_the_new_batter_throws_first():
+    g = EnglishCricket(["A", "B"])
+    turn(g, "T20")
+    for _ in range(3):
+        turn(g, "SB", "DB")                     # 9 down after three turns
+        turn(g, "MISS")
+    assert g.wickets() == 9
+    assert throw(g, "DB") == "ok" and g.wickets() == 10 and g.turn_over     # the extra one is ignored
+    assert g.add_dart("SB", 25) == "turn_full"
+    g.set_dart(0, "S1", 1)                      # corrected: the innings carries on
+    assert g.wickets() == 9 and not g.turn_over
+    g.set_dart(0, "SB", 25)
+    g.next_player()
+    assert (g.innings, g.batter, g.player, g.wickets()) == (2, "B", "B", 0)
+    assert g.card("B") == ("0", "needs 41 more to win") and g.card("A") == ("0", "made 40 runs")
+
+
+def test_english_batter_can_get_themselves_all_out():
+    g = EnglishCricket(["A", "B"])
+    turn(g, "DB", "DB", "DB"), turn(g, "MISS"), throw(g, "DB", "DB")
+    assert g.turn_over
+    g.next_player()
+    assert g.player == g.batter == "B"
+
+
+def test_english_chase_wins_as_soon_as_it_passes():
+    g = second_innings("T20")
+    assert throw(g, "T20") == "ok" and g._needs() == 1
+    assert throw(g, "S1") == "win" and g.match_winner == "B"
+    g.set_dart(1, "MISS", 0)                    # corrected: the win is taken back
+    assert not g.leg_winner and g.legs["B"] == 0
+
+
+def test_english_bowler_wins_when_the_chase_is_all_out():
+    g = second_innings("T20")
+    bowl_out(g)
+    assert g.leg_winner == "A" and g.legs == {"A": 1, "B": 0}
+
+
+def test_english_batter_loses_on_their_own_last_wicket():
+    g = second_innings("T20")
+    turn(g, "DB", "DB", "DB"), turn(g, "DB")
+    throw(g, "DB")
+    assert g.leg_winner == "A" and g.player == "B"
+    g.next_leg()
+    assert g.legs == {"A": 1, "B": 0}
+
+
+def test_english_level_scores_are_a_draw_and_another_leg_starts():
+    g = second_innings("T20")
+    turn(g, "T20")
+    bowl_out(g)
+    assert g.drawn and not g.leg_winner and "level" in g.hint()
+    g.next_player()
+    assert g.legs == {"A": 0, "B": 0} and g.leg_log[0]["winner"] is None
+    assert (g.innings, g.player, g.batter, g.wickets()) == (1, "B", "B", 0)     # B bats first this time
+
+
+def test_english_saved_turns():
+    g = second_innings("T20", "S5")
+    rows = g.record()["leg_list"][0]["turns"]
+    assert rows[0]["scored"] == 45 and sum(r["scored"] for r in rows if r["player"] == "B") == 10
+
+
+@pytest.mark.parametrize("players", [["A"], ["A", "B", "C"], ["A", "A"]])
+def test_english_needs_two_players(players):
+    with pytest.raises(ValueError):
+        EnglishCricket(players)
