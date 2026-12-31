@@ -59,6 +59,17 @@ class Menu:
             return True
         return False
 
+    def problem(self):
+        """Why the game can't start yet (as shown on the Start button), or ""."""
+        if not self.players:
+            return "Add a player to start"
+        if self.mode_name == "English cricket":
+            if len(self.players) != 2:
+                return "Needs exactly 2 players"
+            if self.players[0] == self.players[1]:
+                return "The 2 players need different names"
+        return ""
+
     def new_game(self):
         return self.modes[self.mode_i][1](list(self.players), dict(self.opt))
 
@@ -74,7 +85,7 @@ class Menu:
                 self.add_player(a.get("name", ""))
             elif t == "remove_player":
                 self.remove_player(int(a.get("i", -1)))
-            elif t == "start" and self.players:
+            elif t == "start" and not self.problem():
                 return "start"
         except (TypeError, ValueError):
             pass
@@ -82,4 +93,4 @@ class Menu:
 
     def web_state(self):
         return {"modes": list(self.names), "mode": self.mode_i, "opts": [list(o) for o in self.opts()],
-                "players": list(self.players)}
+                "players": list(self.players), "problem": self.problem()}
