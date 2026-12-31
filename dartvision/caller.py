@@ -117,7 +117,8 @@ class TurnWatcher:
 
     each_dart: "segment" calls every dart as it lands ("Treble twenty"), "points" calls its
     score ("Sixty"), "off" only calls the turn totals. A dart that busts or wins isn't called
-    on its own: "Bust" / "Game shot" covers it."""
+    on its own: "Bust" / "Game shot" covers it. Nor is the dart that ends a turn: the turn's score
+    is called straight away, instead of waiting for that dart's own call to finish."""
 
     def __init__(self, each_dart="segment"):
         self.game = None
@@ -180,6 +181,8 @@ class TurnWatcher:
         if done and not getattr(game, "_ended_on_limit", False):
             self._call(out, key, self._turn_event(game, game.player, game.turn, game.bust,
                                                   bool(game.leg_winner)))
+        if any(e["kind"] == "score" for e in out):
+            out = [e for e in out if e["kind"] != "dart"]
         if game.leg_winner:
             if self.win_said.get(leg) != tuple(game.turn):
                 # a new win, or a dart of the winning turn corrected (still a win): call it (again)
@@ -259,6 +262,12 @@ def find_player():
     return None
 
 
+def is_passing(sound):
+    """True for a call that's soon out of date (one dart, "you require"): a newer call takes over from it.
+    sound: its sound_name. The web page has the same rule (PASSING)."""
+    return sound.startswith(("dart_", "points_", "require_"))
+
+
 class Speaker:
     """Says phrases one at a time in a background thread, so the game never waits for it. A phrase
     can come with recorded clips to play instead; the words are said if they can't be played.
@@ -269,8 +278,11 @@ class Speaker:
     def __init__(self, engine="auto", runner=None, warm=True, player="auto"):
         self.cmd = find_engine(engine)
         self.play = None if engine in ("off", "none", None, False) else find_player() if player == "auto" else player
-        self.runner = runner or (lambda argv: subprocess.run(argv, stdout=subprocess.DEVNULL,
-                                                             stderr=subprocess.DEVNULL, timeout=20))
+        self.runner = runner or self._run_program
+        self.lock = threading.Lock()
+        self.playing = None                 # the clip playing now (its process), if it's a passing call
+        self.cut = False                    # it was stopped for a newer call
+        self.passing = False                # the call being said now is a passing one
         self.stream = None if runner or not warm else getattr(self.cmd, "stream", None)
         self.proc = None
         self.mode = "warm" if self.stream else "start per call"
@@ -283,17 +295,42 @@ class Speaker:
     def available(self):
         return self.cmd is not None
 
-    def say(self, text, clips=()):
-        """clips: WAV files that say it, played in order instead of the computer voice."""
+    def _run_program(self, argv):
+        p = subprocess.Popen(argv, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        with self.lock:
+            self.playing = p
+            if self.cut:
+                p.terminate()
+        try:
+            p.wait(timeout=20)
+        except subprocess.TimeoutExpired:
+            p.kill()
+            p.wait()
+        finally:
+            with self.lock:
+                self.playing = None
+        return p
+
+    def say(self, text, clips=(), passing=False):
+        """clips: WAV files that say it, played in order instead of the computer voice.
+        passing: it's soon out of date (is_passing), so the next call takes over from it."""
         clips = list(clips) if self.play else []
-        if text and (self.cmd or clips):
-            # a long queue means it's fallen behind: skip the stale calls
-            while self.q.qsize() > 2:
+        if not text or not (self.cmd or clips):
+            return
+        with self.lock:
+            waiting = []
+            while True:
                 try:
-                    self.q.get_nowait()
+                    waiting.append(self.q.get_nowait())
                 except queue.Empty:
                     break
-            self.q.put((text, clips))
+            for w in [w for w in waiting if not w[2]][-2:]:      # the scores still to be said
+                self.q.put(w)
+            self.q.put((text, clips, passing))
+            if self.passing:
+                self.cut = True
+                if self.playing:
+                    self.playing.terminate()
 
     def _send_warm(self, text):
         """Hand a line to the running espeak. False if it can't be (then start one per call)."""
@@ -329,7 +366,11 @@ class Speaker:
         """True once they've been played (or some were: saying it all again would be worse)."""
         self._hush()
         for i, c in enumerate(clips):
+            if self.cut:
+                return True
             r = self.runner(self.play(c))
+            if self.cut:
+                return True
             if getattr(r, "returncode", 0):
                 if not self.clip_warned:
                     print("voice: couldn't play an announcer sound on this computer - using the computer voice")
@@ -339,12 +380,16 @@ class Speaker:
 
     def _run(self):
         while True:
-            t, clips = self.q.get()
+            t, clips, passing = self.q.get()
+            with self.lock:                 # only a clip can be cut short
+                self.passing, self.cut = passing and bool(clips), False
             try:
                 if clips and self._play_clips(clips):
                     continue
             except Exception:  # noqa - say it instead
                 pass
+            with self.lock:
+                self.passing = self.cut = False
             if not self.cmd:
                 continue
             try:

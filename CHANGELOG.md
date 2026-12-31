@@ -3,6 +3,9 @@
 Newest first. The update checker shows the section for the version you're updating to.
 
 ## Unreleased
+- **The voice keeps up with the game.** The turn's score is called straight after the third dart, instead of
+  waiting about 2 seconds for that dart's own call to finish, and a new call takes over from an earlier dart's.
+  The page also fetches your announcer sounds ahead of time. A call that still starts late is noted in the log.
 - **The screen stays on during a game** on a phone or iPad, also when dartvision is opened from the home screen.
   Tap the page once after opening it (browsers need that). It can switch off again in the menu, or after 30 minutes with no darts or taps.
 - **Change any announcer sound** (Settings > Announcer sounds): **Change** records over it, swaps its WAV or removes

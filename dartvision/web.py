@@ -140,12 +140,12 @@ class _Handler(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
-    def _send(self, code, body, ctype):
+    def _send(self, code, body, ctype, cache="no-store"):
         b = body.encode() if isinstance(body, str) else body
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(b)))
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Cache-Control", cache)
         self.end_headers()
         self.wfile.write(b)
 
@@ -231,13 +231,17 @@ class _Handler(BaseHTTPRequestHandler):
         self._send(404, "not found", "text/plain")
 
     def _sounds_get(self):
-        c, p = _clips["h"], urlparse(self.path).path
+        c, u = _clips["h"], urlparse(self.path)
+        p = u.path
         if c is not None and p == "/sounds/list":
             return self._json(200, c.summary())
-        wav = c.read(p[len("/sounds/play/"):]) if c is not None and p.startswith("/sounds/play/") else None
+        name = p[len("/sounds/play/"):] if p.startswith("/sounds/play/") else ""
+        wav = c.read(name) if c is not None else None
         if wav is None:
             return self._send(404, "no such sound", "text/plain")
-        self._send(200, wav, "audio/wav")
+        # v is that very recording's: the browser can keep it and not ask again
+        same = parse_qs(u.query).get("v", [""])[0] == c.have.get(name)
+        self._send(200, wav, "audio/wav", "private, max-age=31536000, immutable" if same else "no-store")
 
     def _sounds_post(self, n):
         from .clips import MAX_BYTES
@@ -777,30 +781,49 @@ let voiceOn=false, lastCall=null, flashT=0;
 try{voiceOn=localStorage.getItem('dv_voice')==='1'}catch(e){}
 function updV(){document.querySelectorAll('.vbtn').forEach(b=>{b.textContent=voiceOn?'Voice on':'Voice off';b.classList.toggle('on',voiceOn)})}
 // Calls are said one after another: your clips through one audio player, words by the phone's own voice.
+// A passing call (one dart, "you require") is soon out of date, so the next call takes over from it.
 // Browsers only allow sound after a tap, so the player is started by the first tap on the page.
-let AC=null, sayQ=Promise.resolve(), waiting=0;const bufs=new Map();
+const PASSING=/^(dart|points|require)_/;
+let AC=null, sayL=[], sayNow=null, rawFor='';const bufs=new Map(), raws=new Map();
 function audioOn(){try{if(!AC){AC=new (window.AudioContext||window.webkitAudioContext)();
   if(navigator.audioSession)navigator.audioSession.type='playback'}      // iPhone: play even with the silent switch on
  if(AC.state!=='running')AC.resume().catch(()=>{})}catch(e){}}
 addEventListener('click',()=>{if(voiceOn)audioOn()},true);
-async function clipBuf(n){if(bufs.has(n))return bufs.get(n);const r=await fetch('/sounds/play/'+n);if(!r.ok)throw 0;
- const d=await r.arrayBuffer(),b=await new Promise((ok,no)=>AC.decodeAudioData(d,ok,no));bufs.set(n,b);return b}
-async function playClips(l){if(!AC||AC.state!=='running')throw 0;const B=await Promise.all(l.map(clipBuf));
- for(const b of B)await new Promise(ok=>{const s=AC.createBufferSource();s.buffer=b;s.connect(AC.destination);s.onended=ok;s.start();
-  setTimeout(ok,b.duration*1000+500)})}
-function spoken(){return new Promise(ok=>{const t0=Date.now(),i=setInterval(()=>{let b=false;try{b=speechSynthesis.speaking||speechSynthesis.pending}catch(e){}
- if((!b&&Date.now()-t0>250)||Date.now()-t0>8000){clearInterval(i);ok()}},60)})}
-function sayCall(x){if(waiting>3)return;waiting++;     // fell behind: skip it
- sayQ=sayQ.then(async()=>{try{if(!voiceOn)return;if(x.play&&x.play.length)try{await playClips(x.play);return}catch(e){}
-  if(x.text){speak(x.text);await spoken()}}finally{waiting--}})}
+async function clipBuf(n){let b=bufs.get(n);bufs.delete(n);
+ if(!b){let d=raws.get(n);if(!d){const r=await fetch('/sounds/play/'+n);if(!r.ok)throw 0;d=await r.arrayBuffer();raws.set(n,d)}
+  b=await new Promise((ok,no)=>AC.decodeAudioData(d.slice(0),ok,no))}
+ bufs.set(n,b);if(bufs.size>30)bufs.delete(bufs.keys().next().value);return b}      // the last 30 stay ready to play
+// Fetch every clip ahead of time, one at a time, so no call waits for the Pi (it's busy when a dart lands).
+async function fetchClips(){const want=voiceOn&&S.announcer==='mine'?S.sounds+'':'';if(want===rawFor)return;rawFor=want;if(!want)return;
+ try{const V=(await (await fetch('/sounds/list',{cache:'no-store'})).json()).versions;
+  for(const n in V){if(rawFor!==want)return;const k=n+'?v='+V[n];if(raws.has(k))continue;
+   try{const r=await fetch('/sounds/play/'+k);if(r.ok)raws.set(k,await r.arrayBuffer())}catch(e){}
+   await new Promise(ok=>setTimeout(ok,20))}
+  const live=new Set(Object.keys(V).map(n=>n+'?v='+V[n]));for(const k of [...raws.keys()])if(!live.has(k))raws.delete(k)}
+ catch(e){rawFor=''}}
+// run: {cut: stop it, set while it plays; off: it was stopped; begun: called when the sound starts}
+async function playClips(l,run={}){if(!AC||AC.state!=='running')throw 0;const B=await Promise.all(l.map(clipBuf));
+ for(const b of B){if(run.off)return;await new Promise(ok=>{const s=AC.createBufferSource(),g=AC.createGain();s.buffer=b;s.connect(g);g.connect(AC.destination);s.onended=ok;s.start();
+  if(run.begun)run.begun();setTimeout(ok,b.duration*1000+500);
+  run.cut=()=>{g.gain.setValueAtTime(1,AC.currentTime);g.gain.linearRampToValueAtTime(0,AC.currentTime+0.06);s.stop(AC.currentTime+0.07);ok()}})}}
+function spoken(run){return new Promise(ok=>{const t0=Date.now(),i=setInterval(()=>{let b=false;try{b=speechSynthesis.speaking||speechSynthesis.pending}catch(e){}
+ if((!b&&Date.now()-t0>250)||Date.now()-t0>8000)end()},60),end=()=>{clearInterval(i);ok()};
+ run.cut=()=>{try{speechSynthesis.cancel()}catch(e){} setTimeout(end,60)}})}
+function sayCall(x){sayL=sayL.filter(y=>!PASSING.test(y.sound)).slice(-2);x.at=performance.now();sayL.push(x);
+ if(!sayNow)sayRun();else if(PASSING.test(sayNow.x.sound)){sayNow.off=true;if(sayNow.cut)sayNow.cut()}}
+async function sayRun(){while(sayL.length){const x=sayL.shift(),run=sayNow={x};if(!voiceOn)continue;
+  run.begun=()=>{const ms=Math.round(performance.now()-x.at);run.begun=null;if(ms>700)act({type:'voice_late',n:x.n,ms})};
+  try{if(x.play&&x.play.length)try{await playClips(x.play,run);continue}catch(e){}
+   if(x.text&&!run.off){speak(x.text);run.begun();await spoken(run)}}catch(e){}}
+ sayNow=null}
 function speak(t){try{const u=new SpeechSynthesisUtterance(t);u.lang='en-GB';
  const v=speechSynthesis.getVoices().find(v=>v.lang==='en-GB');if(v)u.voice=v;speechSynthesis.speak(u)}catch(e){}}
 function toggleVoice(){voiceOn=!voiceOn;try{localStorage.setItem('dv_voice',voiceOn?'1':'0')}catch(e){}
- if(voiceOn){audioOn();speak('Voice on')}else try{speechSynthesis.cancel()}catch(e){} updV();poll()}
+ if(voiceOn){audioOn();speak('Voice on')}else try{speechSynthesis.cancel()}catch(e){} fetchClips();updV();poll()}
 function flash(){$('flash').classList.remove('hidden');clearTimeout(flashT);flashT=setTimeout(()=>$('flash').classList.add('hidden'),3000)}
 function calls(s){const c=s.calls||[],top=c.length?c[c.length-1].n:0;
  if(lastCall===null||top<lastCall){lastCall=top;return}
- c.filter(x=>x.n>lastCall).forEach(x=>{if(voiceOn&&s.web_voice)sayCall(x);if(x.flash)flash()});lastCall=top}
+ c.filter(x=>x.n>lastCall).forEach(x=>{if(voiceOn&&s.web_voice)sayCall({...x,sound:x.sound||''});if(x.flash)flash()});lastCall=top}
 let S={}, V=-1, kpDart=0, mult='S', hideBanner=false, lastLeg='';
 const $=id=>document.getElementById(id);
 const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1178,7 +1201,7 @@ async function recKeep(){const b=$('reckeep');if(!recTake||b.disabled)return;b.d
 async function fromLink(){const h=location.hash.slice(1);if(!h)return;history.replaceState(null,'',location.pathname);
  const m=/^record=([a-z0-9]+)$/.exec(h);if(h!=='settings'&&!m)return;setOpen=true;render();if(!m)return;
  openSnd();await loadSnd();if(!SND)return;if(/^[0-9]+$/.test(m[1]))scrOpen();recOpen(m[1]==='all'?'':m[1])}
-function renderSndSet(){const n=S.sounds||0;document.querySelectorAll('#annc button').forEach(b=>{b.classList.toggle('on',b.dataset.v===S.announcer);b.disabled=b.dataset.v==='mine'&&!n});
+function renderSndSet(){fetchClips();const n=S.sounds||0;document.querySelectorAll('#annc button').forEach(b=>{b.classList.toggle('on',b.dataset.v===S.announcer);b.disabled=b.dataset.v==='mine'&&!n});
  document.querySelectorAll('#eachd button').forEach(b=>b.classList.toggle('on',b.dataset.v===S.each_dart));
  $('sndnote').textContent=n?`${n} sound${n===1?'':'s'} loaded. Computer voice fills in anything missing.`:'No sounds of your own yet. The computer voice does the calls.'}
 function closeSettings(){setOpen=false;render();scrollTo(0,0)}

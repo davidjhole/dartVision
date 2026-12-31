@@ -215,6 +215,9 @@ def test_add_list_play_remove(base, clips):
     assert code == 400 and "isn't a WAV" in json.loads(b)["error"]
     assert json.loads(call(base + "/sounds/list")[1])["count"] == 8
     assert call(base + "/sounds/play/bust?v=1")[1][:4] == b"RIFF"
+    for v, keep in (("1", False), (clips.have["bust"], True)):  # only the right version may be kept by the browser
+        with urllib.request.urlopen(f"{base}/sounds/play/bust?v={v}", timeout=5) as r:
+            assert ("immutable" in r.headers["Cache-Control"]) == keep
     for bad in ("nope", "../choices.json", "..%2Fchoices", ""):
         assert call(base + "/sounds/play/" + bad)[0] == 404
     assert call(base + "/sounds/remove?name=bust", b"")[0] == 200 and "bust" not in clips.have

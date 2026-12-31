@@ -139,9 +139,18 @@ def test_each_dart_called_then_the_total():
     throw(g, S20)
     assert said(w, g) == ["Twenty"]
     throw(g, ("S1", 1))
-    assert said(w, g) == ["One", "Eighty one"]     # third dart, then the turn's score
+    assert said(w, g) == ["Eighty one"]            # straight to the score, not "One" first
     g.next_player()
     assert said(w, g) == []
+
+
+def test_correcting_a_finished_turn_only_calls_the_new_score():
+    g, w = X01(["Dave"]), TurnWatcher("points")
+    w.observe(g)
+    throw(g, T20, T20, S20)
+    assert said(w, g) == ["One hundred and forty"]
+    g.set_dart(2, *T20)
+    assert said(w, g) == ["One hundred and eighty!"]
 
 
 def test_each_dart_in_points_style():
@@ -237,9 +246,10 @@ def test_cricket_calls_each_dart():
 def test_sound_names_for_recorded_clips():
     g, w = X01(["Dave"], start=101), TurnWatcher()
     names = [sound_name(e) for e in w.observe(g)]
-    throw(g, T20, ("MISS", 0), ("S1", 1))
-    names += [sound_name(e) for e in w.observe(g)]
-    assert names == ["game_on", "require_101", "dart_T20", "dart_MISS", "dart_S1", "score_61"]
+    for d in (T20, ("MISS", 0), ("S1", 1)):
+        throw(g, d)
+        names += [sound_name(e) for e in w.observe(g)]
+    assert names == ["game_on", "require_101", "dart_T20", "dart_MISS", "score_61"]
     assert sound_name({"kind": "dart", "label": "T20", "style": "points"}) == "points_60"
     assert sound_name({"kind": "score", "total": 0}) == "no_score"
     assert sound_name({"kind": "win", "x01": True, "match": False}) == "game_shot_leg"
@@ -333,6 +343,40 @@ def test_speaker_keeps_espeak_running(tmp_path):
     while time.time() - t0 < 5 and "Game shot" not in out.read_text():
         time.sleep(0.05)
     assert "Game shot" in out.read_text()
+
+
+def test_a_new_call_takes_over_from_a_passing_one(tmp_path):
+    """A dart's clip is cut short by the next call; a score never is, and only stale darts are skipped."""
+    import threading
+    import time
+    out = tmp_path / "log.txt"
+    code = ("import sys,time\nf=open(sys.argv[1],'a');f.write('+'+sys.argv[2]+' ');f.flush()\n"
+            "time.sleep(float(sys.argv[3]))\nf.write('-'+sys.argv[2]+' ')")
+    sp = Speaker("off")
+    sp.play = lambda p: [sys.executable, "-c", code, str(out), *p.split(":")]
+    threading.Thread(target=sp._run, daemon=True).start()
+
+    def wait(text):
+        t0 = time.time()
+        while time.time() - t0 < 8 and not (out.exists() and text in out.read_text()):
+            time.sleep(0.02)
+        return time.time() - t0
+    sp.say("Sixty", ["dart1:6"], passing=True)
+    wait("+dart1")
+    sp.say("One hundred", ["score:0.5"])
+    assert wait("+score") < 3                      # not the 6 s the dart's clip lasts
+    sp.say("Twenty", ["dart2:6"], passing=True)
+    sp.say("Five", ["dart3:0"], passing=True)
+    wait("-dart3")
+    assert out.read_text().split() == ["+dart1", "+score", "-score", "+dart3", "-dart3"]
+
+
+def test_which_calls_are_passing():
+    from dartvision import web
+    from dartvision.caller import is_passing
+    assert all(is_passing(n) for n in ("dart_T20", "points_60", "require_40"))
+    assert not any(is_passing(n) for n in ("score_140", "no_score", "bust", "game_on", "game_shot_leg", "win_match"))
+    assert "/^(dart|points|require)_/" in web.PAGE
 
 
 def test_espeak_engine_offers_a_warm_mode():

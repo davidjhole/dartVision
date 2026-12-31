@@ -228,7 +228,7 @@ def cmd_play(args):
     from .recorder import Recorder, set_label, accept_if_unlabelled
     from .board import parse_score, shown
     from . import ui
-    from .caller import TurnWatcher, Speaker, phrase, sound_name
+    from .caller import TurnWatcher, Speaker, phrase, sound_name, is_passing
     from .clips import Clips
     from .lights import Lights
     from .gamelog import GameLog
@@ -318,7 +318,7 @@ def cmd_play(args):
         del calls[:-8]
         here = bool(text) and (vout in ("computer", "both") or (vout == "auto" and not (url and web.voice_listening())))
         if here:
-            speaker.say(text, [clips.path(n) for n in play])
+            speaker.say(text, [clips.path(n) for n in play], is_passing(sound))
         if text and pace.dart_at and time.monotonic() - pace.dart_at < 15:
             where = []
             if here:
@@ -555,6 +555,11 @@ def cmd_play(args):
             return
         if t in ("announcer", "each_dart"):       # Settings > Sound
             clips.choose(t, a.get("v"))
+            return
+        if t == "voice_late":                     # the page started a call late: worth a line in the log
+            said = {c["n"]: c["text"] for c in calls}.get(a.get("n"))
+            if said and isinstance(a.get("ms"), (int, float)):
+                print(f"timing: '{said}' started {a['ms'] / 1000:.1f} s after it reached the phone / TV page")
             return
         if t == "test_flash":
             test_flash()

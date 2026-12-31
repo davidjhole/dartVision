@@ -154,7 +154,8 @@ browser allows sound). While a page has its voice on, the computer stays quiet s
 Choose with `voice: output:` in `config.yaml`: `auto` (that), `computer`, `web` or `both`; `enabled: false` turns it off.
 
 Each dart is called as it lands too ("Treble twenty", "Double sixteen", "Five", "Bullseye", "Miss"),
-then the turn's score after the third. A dart that busts or wins isn't called on its own: "Bust" or
+and the turn's score straight after the third, in place of that dart's own call. A newer call takes over from
+one dart's call or "you require", so the voice keeps up with the game. A dart that busts or wins isn't called on its own: "Bust" or
 "Game shot" says it. `voice: each_dart:` in `config.yaml` chooses `segment` (that), `points`
 ("Sixty") or `off` (turn scores only). Every call also has a fixed sound name (`dart_T20`,
 `score_140`, `bust`, `require_40`, `game_shot_leg` ... see `sound_name` in `dartvision/caller.py`).
