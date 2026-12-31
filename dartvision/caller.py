@@ -19,7 +19,7 @@ import subprocess
 import sys
 import threading
 
-from .games import X01, CountUp, checkout_hint
+from .games import X01, CountUp, EnglishCricket, checkout_hint
 
 _ONES = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
          "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen",
@@ -196,12 +196,17 @@ class TurnWatcher:
         return out
 
     def _dart_calls(self, out, game, key):
+        # bowling in English cricket only the bulls matter: name those, and keep quiet for the rest
+        bowling = isinstance(game, EnglishCricket) and game.player == game.bowler
         for i, (label, _pts) in enumerate(game.turn):
+            if bowling and label not in ("SB", "DB"):
+                self.dart_called[key + (i,)] = label      # so it's called if it's corrected to a bull
+                continue
             last = i == len(game.turn) - 1
             if last and (game.bust or game.leg_winner):
                 continue         # "Bust" / "Game shot" says it
             self._call_dart(out, key + (i,), {"kind": "dart", "player": game.player, "label": label,
-                                              "n": i + 1, "style": self.each_dart})
+                                              "n": i + 1, "style": "segment" if bowling else self.each_dart})
         for i in range(len(game.turn), 3):        # undone darts: call them again if re-thrown
             self.dart_called.pop(key + (i,), None)
 

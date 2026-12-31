@@ -2,9 +2,11 @@
 import os
 import sys
 
+import pytest
+
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from dartvision.caller import TurnWatcher, Speaker, number_words, phrase, find_engine, sound_name, dart_words  # noqa: E402
-from dartvision.games import X01, Cricket, CountUp  # noqa: E402
+from dartvision.games import X01, Cricket, CountUp, EnglishCricket  # noqa: E402
 from dartvision.lights import Lights  # noqa: E402
 
 T20, S20, D20, S1 = ("T20", 60), ("S20", 20), ("D20", 40), ("S1", 1)
@@ -232,6 +234,31 @@ def test_cricket_calls_each_dart():
     w.observe(g)
     throw(g, T20)
     assert said(w, g) == ["Treble twenty"]
+
+
+@pytest.mark.parametrize("style", ["points", "segment"])
+def test_english_cricket_only_calls_the_bowlers_bulls(style):
+    g, w = EnglishCricket(["A", "B"]), TurnWatcher(style)
+    w.observe(g)
+    throw(g, T20)
+    assert said(w, g) == ["Sixty" if style == "points" else "Treble twenty"]      # the batter as before
+    g.next_player()
+    for dart, call in ((T20, []), (("SB", 25), ["Outer bull"]), (("DB", 50), ["Bullseye"])):
+        throw(g, dart)
+        assert said(w, g) == call
+    g.set_dart(1, "MISS", 0)
+    assert said(w, g) == []
+    g.set_dart(1, "SB", 25)                     # corrected back to a bull: called
+    assert said(w, g) == ["Outer bull"]
+
+
+def test_english_cricket_bowling_is_silent_with_dart_calls_off():
+    g, w = EnglishCricket(["A", "B"]), TurnWatcher("off")
+    w.observe(g)
+    throw(g, S1)
+    g.next_player()
+    throw(g, ("DB", 50))
+    assert said(w, g) == []
 
 
 def test_sound_names_for_recorded_clips():
