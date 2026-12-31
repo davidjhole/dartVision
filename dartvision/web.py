@@ -428,6 +428,7 @@ input{font:inherit;flex:1;padding:12px;border-radius:12px;border:1px solid var(-
 #pcards.many .pcard{padding:6px 10px 8px}
 .pturn b{color:var(--text);font-size:22px;font-weight:900;margin-left:4px}
 .role{font-size:13px;font-weight:800;letter-spacing:.06em;color:var(--muted)} .pcard.on .role{color:var(--accent)}
+.chase{font-weight:800;font-size:clamp(15px,2vw,24px);line-height:1.15;margin:4px 0;white-space:nowrap} .chase b{font-size:1.9em;font-weight:900} .chase.need b{color:var(--good)}
 .unit{font-size:.3em;font-weight:700;letter-spacing:0;margin-left:6px}
 #wkts>div{background:var(--panel);border-radius:14px;padding:10px 14px;margin:10px 0;display:flex;align-items:center;gap:12px;font-weight:800}
 #wkts span{display:flex;gap:5px;flex:1} #wkts i{flex:1;height:22px;border-radius:4px;background:#4a5157} #wkts i.out{background:var(--bad)}
@@ -1213,7 +1214,7 @@ function render(){
  // player boxes side by side: up to 3 a row on a wide screen (laptop / TV), 2 on a phone
  $('pcards').classList.toggle('many',G.players.length>3);
  $('pcards').style.setProperty('--pc',Math.max(1,Math.min(G.players.length,innerWidth>=900?3:2)));
- $('pcards').innerHTML=G.players.map(p=>`<div class="pcard ${p.active?'on':''}"><div class="pname">${esc(p.name)}</div>${p.role?`<div class="role">${p.role}</div>`:''}<div class="pbig">${p.big}${p.unit?`<span class="unit">${p.unit}</span>`:''}</div><div class="psmall">${p.small}</div>
+ $('pcards').innerHTML=G.players.map(p=>`<div class="pcard ${p.active?'on':''}"><div class="pname">${esc(p.name)}</div>${p.role?`<div class="role">${p.role}</div>`:''}<div class="pbig">${p.big}${p.unit?`<span class="unit">${p.unit}</span>`:''}</div>${p.chase?`<div class="chase${p.chase[0]==='needs'?' need':''}">${p.chase[0]} <b>${p.chase[1]}</b> ${p.chase[2]}</div>`:`<div class="psmall">${p.small}</div>`}
   <div class="pdarts">${p.darts} dart${p.darts===1?'':'s'}</div>
   ${G.legs_to_win>1?'<div class="dots">'+Array.from({length:G.legs_to_win},(_,k)=>`<span class="${k<p.legs?'w':''}"></span>`).join('')+'</div>':''}
   <div class="pturn">${p.active?`Turn <b>${G.turn_text}</b>`:''}</div></div>`).join('');
@@ -1221,7 +1222,7 @@ function render(){
  $('darts').innerHTML=[0,1,2].map(i=>{const d=G.turn[i];return `<div class="dart ${d?'has':''}" style="${d?'border-top-color:'+cols[i]:''}" onclick="${i<=G.turn.length?'openKp('+i+')':''}">
   <div class="l">${d?d[0]:'-'}</div><div class="p">${d?d[1]:''}</div></div>`}).join('');
  const hm=(G.hint||'').match(/^(.*) leaves (\d+)$/);
- $('hint').innerHTML=G.bust?'<span class="bust">BUST - pull the darts</span>':(!G.hint?'':hm?`<span class="hint setup"><span class="k">Set up for next turn</span>${hm[1]} <span class="lv">leaves ${hm[2]}</span></span>`:`<span class="hint"><span class="k">${G.hint_label}</span>${G.hint}</span>`);
+ $('hint').innerHTML=G.bust?'<span class="bust">BUST - pull the darts</span>':(!G.hint?'':hm?`<span class="hint setup"><span class="k">Set up for next turn</span>${hm[1]} <span class="lv">leaves ${hm[2]}</span></span>`:`<span class="hint${G.hint_waiting?' setup':''}"><span class="k">${G.hint_label}</span>${G.hint}</span>`);
  $('wkts').innerHTML=G.wickets==null?'':`<div>Wickets<span>${Array.from({length:10},(_,k)=>`<i class="${k<G.wickets?'out':''}"></i>`).join('')}</span>${G.wickets} of 10</div>`;
  $('status').textContent=S.status||'';
  $('table').innerHTML=G.table?'<table class="cr">'+'<tr><td></td>'+G.players.map(p=>`<td style="font-size:15px;color:${p.active?'var(--accent)':'var(--muted)'}">${esc(p.name)}</td>`).join('')+'</tr>'+

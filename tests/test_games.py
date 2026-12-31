@@ -346,6 +346,26 @@ def test_english_runs_are_everything_over_20(darts, runs):
     assert g.state["A"]["runs"] == runs
 
 
+def test_english_batting_box_adds_up_the_turn():
+    g = EnglishCricket(["A", "B"])
+    box = lambda: (g.hint_label, g.hint(), g.hint_waiting)      # noqa: E731
+    assert box() == ("Batting", "20 more, then it's runs", True)
+    throw(g, "S15")
+    assert box() == ("Total", "15 = 15 + 0 runs", True)
+    throw(g, "S5")
+    assert box() == ("Total", "20 = 20 + 0 runs", True)
+    throw(g, "S1")
+    assert box() == ("Total", "21 = 20 + 1 run", False)
+    g.set_dart(2, "T20", 60)
+    assert box() == ("Total", "80 = 20 + 60 runs", False)
+    g.next_player()
+    assert box() == ("Bowling", "OB = 1 wicket, BULL = 2", False)
+    turn(g, "MISS")
+    assert box() == ("Batting", "20 more, then it's runs", True)
+    throw(g, "DB")                              # the batter's own bull scores nothing
+    assert box() == ("Total", "0 = 0 + 0 runs", True)
+
+
 def test_english_the_20_comes_off_every_turn():
     g = EnglishCricket(["A", "B"])
     turn(g, "T20"), turn(g, "T20"), turn(g, "T20")
@@ -425,6 +445,17 @@ def test_english_level_scores_are_a_draw_and_another_leg_starts():
     g.next_player()
     assert g.legs == {"A": 0, "B": 0} and g.leg_log[0]["winner"] is None
     assert (g.innings, g.player, g.batter, g.wickets()) == (1, "B", "B", 0)     # B bats first this time
+
+
+def test_english_chase_line_only_in_the_second_innings():
+    g = EnglishCricket(["A", "B"])
+    assert g.chase("A") is None and g.chase("B") is None
+    g = second_innings("T20")
+    assert g.chase("A") == ("made", 40, "runs") and g.chase("B") == ("needs", 41, "more")
+    throw(g, "T20")
+    assert g.chase("B") == ("needs", 1, "more")
+    throw(g, "S1")                              # passed it: nothing left to chase
+    assert g.leg_winner == "B" and g.chase("B") is None
 
 
 def test_english_saved_turns():
